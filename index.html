@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gym Exercise Guide — Animated Form &amp; Muscle Targets</title>
+  <meta name="description" content="Minimalist single-page gym exercise guide with live animated form demonstrations and synchronized muscle target highlights." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <div class="brand-block">
+          <div class="brand-mark" aria-hidden="true">
+            <span class="brand-dot"></span>
+          </div>
+          <div>
+            <h1 class="site-title">Gym Exercise Guide</h1>
+            <p class="site-subtitle" id="siteSubtitle">25 exercises · 7 muscle groups · Warm-ups &amp; live form</p>
+          </div>
+        </div>
+
+        <div class="header-controls" aria-label="Animation controls">
+          <button id="globalPlayBtn" class="control-btn" type="button" aria-label="Pause all animations" aria-pressed="false">
+            <svg class="icon-pause" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <rect x="3.5" y="2.5" width="3" height="11" rx="1" />
+              <rect x="9.5" y="2.5" width="3" height="11" rx="1" />
+            </svg>
+            <svg class="icon-play" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+              <path d="M4 2.75a.75.75 0 0 1 1.14-.64l8 5.25a.75.75 0 0 1 0 1.28l-8 5.25A.75.75 0 0 1 4 13.25V2.75Z" />
+            </svg>
+            <span class="control-label">Pause</span>
+          </button>
+
+          <div class="speed-toggle" role="group" aria-label="Animation speed">
+            <button class="speed-btn" data-speed="0.5" type="button">0.5×</button>
+            <button class="speed-btn active" data-speed="1" type="button">1×</button>
+            <button class="speed-btn" data-speed="1.5" type="button">1.5×</button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="filter-bar" aria-label="Muscle group filter">
+        <div class="filter-scroll" id="filterBar"></div>
+      </nav>
+    </header>
+
+    <main class="main-content" id="mainContent">
+      <div class="legend-strip" aria-label="Muscle highlight legend">
+        <div class="legend-item">
+          <span class="legend-swatch primary"></span>
+          <span>Target muscle (glows at peak squeeze)</span>
+        </div>
+        <div class="legend-item">
+          <span class="legend-swatch secondary"></span>
+          <span>Supporting muscle</span>
+        </div>
+        <div class="legend-hint">Click any exercise for full anatomy &amp; form steps</div>
+      </div>
+
+      <div id="sectionsContainer"></div>
+
+      <section class="notes-section" aria-labelledby="notesHeading">
+        <div class="section-header compact">
+          <h2 id="notesHeading" class="section-title">Training Notes</h2>
+        </div>
+        <ul class="notes-list" id="notesList"></ul>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Source: <code>gym_exercise_tracker (1).md</code> · Press <kbd>Space</kbd> to pause, <kbd>←</kbd> <kbd>→</kbd> to browse in detail view.</p>
+    </footer>
+  </div>
+
+  <!-- Spotlight Detail Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <div class="modal-topbar">
+        <div class="modal-meta">
+          <span class="modal-group-tag" id="modalGroupTag">Chest</span>
+          <span class="modal-counter" id="modalCounter">1 / 24</span>
+        </div>
+        <div class="modal-topbar-actions">
+          <button class="icon-btn" id="modalPrevBtn" type="button" aria-label="Previous exercise">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3.5L5.5 8 10 12.5"/></svg>
+          </button>
+          <button class="icon-btn" id="modalNextBtn" type="button" aria-label="Next exercise">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5L10.5 8 6 12.5"/></svg>
+          </button>
+          <button class="icon-btn close-btn" id="modalCloseBtn" type="button" aria-label="Close detail view">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-title-row">
+          <div>
+            <h2 class="modal-title" id="modalTitle">Exercise Name</h2>
+            <p class="modal-target-line">
+              <span class="target-dot"></span>
+              <span>Targets <strong id="modalTargetArea">Upper chest</strong></span>
+              <span class="modal-view-badge" id="modalViewBadge">Side view</span>
+            </p>
+          </div>
+          <div class="variant-switch" id="modalVariantSwitch" hidden role="group" aria-label="Exercise variation"></div>
+        </div>
+
+        <div class="spotlight-visuals">
+          <div class="stage-panel">
+            <div class="stage-canvas-wrap" id="modalAnimWrap"></div>
+            <div class="stage-footer">
+              <div class="phase-indicator">
+                <span class="phase-label" id="modalPhaseLabel">LIFT</span>
+                <div class="activation-meter" aria-label="Muscle activation level">
+                  <div class="activation-fill" id="modalActivationFill"></div>
+                </div>
+                <span class="activation-pct" id="modalActivationPct">82%</span>
+              </div>
+              <div class="stage-controls">
+                <button class="stage-pill-btn" id="modalPlayBtn" type="button">Pause</button>
+                <button class="stage-pill-btn" id="modalSlowBtn" type="button">0.5× Slow</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="anatomy-panel">
+            <div class="anatomy-header">
+              <span class="anatomy-label">Muscle Map</span>
+              <span class="anatomy-sync-note">Synced live</span>
+            </div>
+            <div class="anatomy-svgs" id="modalAnatomyWrap"></div>
+            <div class="anatomy-legend" id="modalMuscleChips"></div>
+          </div>
+        </div>
+
+        <div class="guidance-grid">
+          <div class="guidance-card">
+            <h3 class="guidance-heading">How to do it</h3>
+            <ol class="steps-list" id="modalSteps"></ol>
+          </div>
+          <div class="guidance-card caution-card">
+            <h3 class="guidance-heading">Keep in mind</h3>
+            <p class="mistake-text" id="modalTip"></p>
+            <div class="cue-block">
+              <span class="cue-label">Focus cue</span>
+              <p class="cue-text" id="modalCue"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shared SVG definitions for clean glow filter -->
+  <svg width="0" height="0" style="position:absolute;overflow:hidden" aria-hidden="true">
+    <defs>
+      <filter id="muscleGlow" x="-60%" y="-60%" width="220%" height="220%">
+        <feGaussianBlur stdDeviation="3.2" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+      <filter id="muscleGlowSoft" x="-50%" y="-50%" width="200%" height="200%">
+        <feGaussianBlur stdDeviation="2.2" result="blur" />
+        <feMerge>
+          <feMergeNode in="blur" />
+          <feMergeNode in="SourceGraphic" />
+        </feMerge>
+      </filter>
+    </defs>
+  </svg>
+
+  <script src="data.js"></script>
+  <script src="anatomy.js"></script>
+  <script src="animations.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
