@@ -386,6 +386,7 @@ kbd {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   color: #8c5c12;
+  white-space: nowrap;
 }
 
 .warmup-box-title::before {
@@ -727,6 +728,7 @@ kbd {
   width: 100%;
   max-width: 960px;
   max-height: 92vh;
+  max-height: 92dvh;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 22px;
@@ -1209,15 +1211,53 @@ kbd {
   .modal-title {
     font-size: 20px;
   }
+
+  .icon-btn {
+    width: 36px;
+    height: 36px;
+  }
 }
 
-@media (max-width: 480px) {
+@media (max-width: 560px) {
+  .header-inner {
+    padding: 10px 14px 8px;
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+
+  .brand-dot {
+    width: 9px;
+    height: 9px;
+  }
+
+  .brand-block {
+    gap: 8px;
+  }
+
+  .site-title {
+    font-size: 15px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
   .site-subtitle {
     display: none;
   }
 
+  .header-controls {
+    gap: 5px;
+  }
+
   .control-btn {
-    width: 34px;
+    width: 32px;
+    height: 32px;
     padding: 0;
     justify-content: center;
   }
@@ -1226,8 +1266,127 @@ kbd {
     display: none;
   }
 
+  .speed-toggle {
+    height: 32px;
+  }
+
+  .speed-btn {
+    padding: 0 7px;
+    font-size: 11px;
+  }
+
+  .filter-bar {
+    padding: 0 14px 8px;
+  }
+
+  .filter-pill {
+    height: 30px;
+    padding: 0 11px;
+    font-size: 12px;
+  }
+
+  .main-content {
+    padding: 12px 14px 36px;
+  }
+
+  .legend-strip {
+    gap: 8px 14px;
+    padding: 8px 12px;
+    margin-bottom: 16px;
+    font-size: 11.5px;
+  }
+
+  .legend-hint {
+    display: none;
+  }
+
+  .group-section {
+    margin-bottom: 28px;
+  }
+
+  .section-title {
+    font-size: 18px;
+  }
+
+  .warmup-box {
+    padding: 10px 10px 11px;
+    margin-bottom: 14px;
+  }
+
+  .warmup-box-header {
+    margin-bottom: 8px;
+  }
+
+  .warmup-box-sub {
+    display: none;
+  }
+
+  .warmup-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 7px;
+  }
+
+  .warmup-mini-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    padding: 6px;
+  }
+
+  .warmup-thumb {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 10;
+  }
+
+  .warmup-info {
+    padding: 0 2px;
+  }
+
+  .warmup-name {
+    font-size: 11.5px;
+    line-height: 1.2;
+  }
+
+  .warmup-dose {
+    font-size: 10px;
+  }
+
   .cards-grid {
     grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .modal-topbar {
+    padding: 10px 14px;
+  }
+
+  .modal-body {
+    padding: 14px;
+  }
+
+  .modal-title {
+    font-size: 19px;
+  }
+
+  .stage-footer {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+
+  .phase-indicator {
+    min-width: 140px;
+    gap: 8px;
+  }
+
+  .phase-label {
+    min-width: 58px;
+    font-size: 10px;
+  }
+
+  .stage-pill-btn {
+    padding: 5px 10px;
+    font-size: 11.5px;
   }
 }
 
