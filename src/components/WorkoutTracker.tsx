@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ChevronLeft,
@@ -14,7 +14,6 @@ import {
   ArrowDown,
   RotateCcw,
   Cloud,
-  HardDrive,
 } from 'lucide-react';
 import {
   ALL_TRACKABLE_EXERCISES,
@@ -34,12 +33,12 @@ import {
 } from '@/data/defaultSplit';
 import type { ExerciseItem } from '@/data/exercises';
 import { getThumbnailUrl } from '@/lib/thumbnails';
-import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import { getSupabase } from '@/lib/supabase';
 import {
+  clearLocalState,
   getExerciseHistory,
   getLastLog,
   getLogForDate,
-  loadLocalState,
   pushLogToSupabase,
   pushPlanToSupabase,
   removeLogInArray,
@@ -81,16 +80,25 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+  const [authReason, setAuthReason] = useState<string | null>(null);
   const [hydrated, setHydrated] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const pendingActionRef = useRef<((uid: string, latestLogs: WorkoutLog[]) => Promise<void>) | null>(null);
 
-  // Load local data on mount + subscribe to Supabase auth session
+  const requireAuth = (
+    reason: string,
+    action?: (uid: string, latestLogs: WorkoutLog[]) => Promise<void>
+  ): boolean => {
+    if (userId) return true;
+    pendingActionRef.current = action ?? null;
+    setAuthReason(reason);
+    setAuthOpen(true);
+    return false;
+  };
+
+  // Load synced state only when authenticated; signed-out visitors see default starter split.
   useEffect(() => {
-    const local = loadLocalState();
-    setPlan(local.plan);
-    setUnit(local.unit);
-    setLogs(local.logs);
     setHydrated(true);
-
     const supabase = getSupabase();
     if (!supabase) return;
 
@@ -101,15 +109,33 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       setUserEmail(email);
       if (uid) {
         setSyncing(true);
+        setSaveError(null);
         try {
-          const synced = await syncDownFromSupabase(uid, loadLocalState());
+          const synced = await syncDownFromSupabase(uid, {
+            plan: buildDefaultPlan(),
+            unit: 'kg',
+            logs: [],
+          });
           if (!active) return;
           setPlan(synced.plan);
           setUnit(synced.unit);
           setLogs(synced.logs);
+
+          const pending = pendingActionRef.current;
+          pendingActionRef.current = null;
+          if (pending) {
+            await pending(uid, synced.logs);
+          }
         } finally {
           if (active) setSyncing(false);
         }
+      } else {
+        setPlan(buildDefaultPlan());
+        setUnit('kg');
+        setLogs([]);
+        setDrafts({});
+        setEditing(false);
+        clearLocalState();
       }
     };
 
@@ -164,14 +190,34 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
   };
 
   const persistPlan = async (nextPlan: WeekPlan, nextUnit: WeightUnit) => {
+    if (!requireAuth('Sign in or create an account to save your workout plan.')) return;
     setPlan(nextPlan);
     setUnit(nextUnit);
     saveLocalPlan(nextPlan, nextUnit);
-    if (userId) {
-      setSyncing(true);
-      await pushPlanToSupabase(userId, nextPlan, nextUnit);
-      setSyncing(false);
+    setSyncing(true);
+    setSaveError(null);
+    const { error } = await pushPlanToSupabase(userId!, nextPlan, nextUnit);
+    setSyncing(false);
+    if (error) setSaveError('Could not save your plan. Please try again.');
+  };
+
+  const commitLog = async (uid: string, currentLogs: WorkoutLog[], entry: WorkoutLog) => {
+    setSyncing(true);
+    setSaveError(null);
+    const { error } = await pushLogToSupabase(uid, entry);
+    setSyncing(false);
+    if (error) {
+      setSaveError('Could not save this workout. Please try again.');
+      return;
     }
+    const nextLogs = upsertLogInArray(currentLogs, entry);
+    setLogs(nextLogs);
+    saveLocalLogs(nextLogs);
+    setDrafts((prev) => {
+      const copy = { ...prev };
+      delete copy[entry.exercise_key];
+      return copy;
+    });
   };
 
   const handleSaveRow = async (item: PlannedExercise) => {
@@ -191,31 +237,29 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       unit,
     };
 
-    const nextLogs = upsertLogInArray(logs, entry);
-    setLogs(nextLogs);
-    saveLocalLogs(nextLogs);
-    setDrafts((prev) => {
-      const copy = { ...prev };
-      delete copy[item.id];
-      return copy;
-    });
-
-    if (userId) {
-      setSyncing(true);
-      await pushLogToSupabase(userId, entry);
-      setSyncing(false);
+    if (
+      !requireAuth('Sign in or create an account to save your workout.', async (uid, latestLogs) => {
+        await commitLog(uid, latestLogs, entry);
+      })
+    ) {
+      return;
     }
+
+    await commitLog(userId!, logs, entry);
   };
 
   const handleDeleteTodayLog = async (exerciseKey: string) => {
+    if (!requireAuth('Sign in or create an account to edit saved workouts.')) return;
+    setSyncing(true);
+    const { error } = await deleteLogFromSupabase(userId!, selectedDate, exerciseKey);
+    setSyncing(false);
+    if (error) {
+      setSaveError('Could not remove entry. Please try again.');
+      return;
+    }
     const nextLogs = removeLogInArray(logs, selectedDate, exerciseKey);
     setLogs(nextLogs);
     saveLocalLogs(nextLogs);
-    if (userId) {
-      setSyncing(true);
-      await deleteLogFromSupabase(userId, selectedDate, exerciseKey);
-      setSyncing(false);
-    }
   };
 
   const handleDateShift = (delta: number) => {
@@ -364,7 +408,11 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
 
           <button
             type="button"
-            onClick={() => setAuthOpen(true)}
+            onClick={() => {
+              pendingActionRef.current = null;
+              setAuthReason(null);
+              setAuthOpen(true);
+            }}
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
           >
             {userId ? (
@@ -373,15 +421,10 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
                 <Cloud className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">{syncing ? 'Syncing…' : 'Synced'}</span>
               </>
-            ) : isSupabaseConfigured ? (
+            ) : (
               <>
                 <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" />
                 <span>Sign in</span>
-              </>
-            ) : (
-              <>
-                <HardDrive className="w-3.5 h-3.5" />
-                <span>Local</span>
               </>
             )}
           </button>
@@ -457,7 +500,12 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
 
           <button
             type="button"
-            onClick={() => setEditing((v) => !v)}
+            onClick={() => {
+              if (!editing && !requireAuth('Sign in or create an account to edit and save your workout plan.')) {
+                return;
+              }
+              setEditing((v) => !v);
+            }}
             className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
               editing
                 ? 'border-[var(--border-glow)] bg-[var(--accent)] text-white'
@@ -469,6 +517,12 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
           </button>
         </div>
       </div>
+
+      {saveError && (
+        <div className="mb-4 px-3.5 py-2.5 rounded-xl border border-[var(--bad)]/40 bg-[var(--bad-soft)] text-xs text-[var(--bad)]">
+          {saveError}
+        </div>
+      )}
 
       {/* Optional compact recent history view */}
       {showAllHistory && (
@@ -527,7 +581,10 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
           </p>
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              if (!requireAuth('Sign in or create an account to edit and save your workout plan.')) return;
+              setEditing(true);
+            }}
             className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold"
           >
             <Plus className="w-3.5 h-3.5" />
@@ -806,10 +863,20 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       <AuthDialog
         open={authOpen}
         userEmail={userEmail}
-        onClose={() => setAuthOpen(false)}
+        reason={authReason}
+        onClose={() => {
+          setAuthOpen(false);
+          setAuthReason(null);
+        }}
         onSignedOut={() => {
           setUserId(null);
           setUserEmail(null);
+          setPlan(buildDefaultPlan());
+          setUnit('kg');
+          setLogs([]);
+          setDrafts({});
+          setEditing(false);
+          clearLocalState();
         }}
       />
     </section>

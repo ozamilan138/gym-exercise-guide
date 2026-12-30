@@ -64,6 +64,14 @@ export function saveLocalLogs(logs: WorkoutLog[]) {
   } catch {}
 }
 
+export function clearLocalState() {
+  try {
+    localStorage.removeItem(PLAN_STORAGE_KEY);
+    localStorage.removeItem(LOGS_STORAGE_KEY);
+    localStorage.removeItem(UNIT_STORAGE_KEY);
+  } catch {}
+}
+
 export function upsertLogInArray(logs: WorkoutLog[], entry: WorkoutLog): WorkoutLog[] {
   const idx = logs.findIndex(
     (l) => l.log_date === entry.log_date && l.exercise_key === entry.exercise_key

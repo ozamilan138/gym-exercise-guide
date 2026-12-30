@@ -8,11 +8,12 @@ import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 interface AuthDialogProps {
   open: boolean;
   userEmail: string | null;
+  reason?: string | null;
   onClose: () => void;
   onSignedOut: () => void;
 }
 
-export default function AuthDialog({ open, userEmail, onClose, onSignedOut }: AuthDialogProps) {
+export default function AuthDialog({ open, userEmail, reason, onClose, onSignedOut }: AuthDialogProps) {
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -99,13 +100,12 @@ export default function AuthDialog({ open, userEmail, onClose, onSignedOut }: Au
 
             {!isSupabaseConfigured ? (
               <div className="space-y-3 text-sm text-[var(--text-secondary)] leading-relaxed">
-                <p>Your workouts save in this browser right now.</p>
+                <p>Cloud sign-in is not configured yet.</p>
                 <p>
-                  To enable cloud sync and login across devices, add{' '}
+                  Add{' '}
                   <code className="font-mono-ui text-xs text-[var(--text)]">NEXT_PUBLIC_SUPABASE_URL</code> and{' '}
                   <code className="font-mono-ui text-xs text-[var(--text)]">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{' '}
-                  in your environment and run{' '}
-                  <code className="font-mono-ui text-xs text-[var(--text)]">supabase/schema.sql</code>.
+                  to enable sign-in and saving.
                 </p>
               </div>
             ) : userEmail ? (
@@ -128,6 +128,11 @@ export default function AuthDialog({ open, userEmail, onClose, onSignedOut }: Au
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-3">
+                {reason && (
+                  <p className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-glow)] text-xs text-[var(--accent-text)] leading-relaxed">
+                    {reason}
+                  </p>
+                )}
                 <div className="grid grid-cols-2 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium">
                   <button
                     type="button"
@@ -192,7 +197,7 @@ export default function AuthDialog({ open, userEmail, onClose, onSignedOut }: Au
                   {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in & sync' : 'Create account'}
                 </button>
                 <p className="text-[11px] text-[var(--text-muted)] text-center">
-                  Your local plan and logs upload automatically on sign-in.
+                  Sign in once to save plans and logs across all your devices.
                 </p>
               </form>
             )}
