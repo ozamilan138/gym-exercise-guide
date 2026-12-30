@@ -19,18 +19,8 @@ import { useTracker } from '@/hooks/useTracker';
 import DecryptedText from '@/components/portfolio/DecryptedText';
 import Magnetic from '@/components/portfolio/Magnetic';
 
-const HERO_EMBERS = [
-  { left: '18%', size: 3, delay: 0, dur: 3.4, drift: -18 },
-  { left: '28%', size: 2.5, delay: 0.7, dur: 4.1, drift: 14 },
-  { left: '37%', size: 3.5, delay: 1.4, dur: 3.8, drift: -10 },
-  { left: '46%', size: 2, delay: 0.3, dur: 4.5, drift: 12 },
-  { left: '52%', size: 3, delay: 1.9, dur: 3.6, drift: -14 },
-  { left: '58%', size: 2.5, delay: 0.9, dur: 4.2, drift: 16 },
-  { left: '66%', size: 3.5, delay: 1.2, dur: 3.5, drift: -12 },
-  { left: '74%', size: 2, delay: 2.1, dur: 4.3, drift: 10 },
-  { left: '82%', size: 3, delay: 0.5, dur: 3.9, drift: -16 },
-  { left: '42%', size: 2.5, delay: 2.6, dur: 4.0, drift: 18 },
-];
+// Aligned to the 8 glowing spine nodes inside hero-eightgates-nodes.jpg
+const GATE_NODE_POSITIONS = [84.5, 74.8, 65.5, 56.2, 47.2, 38.2, 29.2, 20.5];
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -42,7 +32,7 @@ export default function GymApp() {
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const tracker = useTracker();
-  const heroImgRef = useRef<HTMLImageElement | null>(null);
+  const heroImgRef = useRef<HTMLDivElement | null>(null);
   const heroGlowRef = useRef<HTMLDivElement | null>(null);
 
   const handleAccountClick = () => {
@@ -135,27 +125,18 @@ export default function GymApp() {
         );
       }
 
-      document.querySelectorAll<HTMLElement>('.hero-ember-dot').forEach((dot, idx) => {
-        const cfg = HERO_EMBERS[idx];
-        if (!cfg) return;
-        gsap.fromTo(
-          dot,
-          { y: 20, x: 0, opacity: 0, scale: 0.7 },
-          {
-            y: -320,
-            x: cfg.drift,
-            opacity: 0.92,
-            scale: 1.15,
-            duration: cfg.dur,
-            delay: cfg.delay,
-            ease: 'power1.out',
-            repeat: -1,
-            onRepeat: () => {
-              gsap.set(dot, { y: 20, x: 0, opacity: 0 });
-            },
-          }
-        );
-      });
+      gsap.fromTo(
+        '.hero-gate-node',
+        { scale: 0.45, opacity: 0 },
+        {
+          scale: 1.75,
+          opacity: 0.92,
+          duration: 0.55,
+          ease: 'power2.out',
+          stagger: { each: 0.16, repeat: -1, repeatDelay: 0.9, yoyo: true },
+          delay: 0.25,
+        }
+      );
 
       if (progressRef.current) {
         gsap.to(progressRef.current, {
@@ -414,28 +395,30 @@ export default function GymApp() {
                       'radial-gradient(circle at 50% 55%, rgba(255,77,61,0.45) 0%, rgba(245,166,35,0.18) 38%, transparent 72%)',
                   }}
                 />
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <div
                   ref={heroImgRef}
-                  src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
-                  alt="Eight glowing red-amber energy gates down the spine"
-                  fetchPriority="high"
-                  className="relative z-[1] w-full h-full object-cover object-center will-change-transform"
-                />
-                <div className="pointer-events-none absolute inset-0 z-[2] overflow-hidden" aria-hidden="true">
-                  {HERO_EMBERS.map((em, i) => (
-                    <span
-                      key={i}
-                      className="hero-ember-dot absolute bottom-0 rounded-full will-change-transform"
-                      style={{
-                        left: em.left,
-                        width: em.size,
-                        height: em.size,
-                        background: i % 2 === 0 ? '#ff6a4d' : '#fbbf4f',
-                        boxShadow: '0 0 8px #ff4d3d',
-                      }}
-                    />
-                  ))}
+                  className="relative z-[1] w-full h-full will-change-transform"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
+                    alt="Eight glowing red-amber energy gates down the spine"
+                    fetchPriority="high"
+                    className="w-full h-full object-cover object-center"
+                  />
+                  <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                    {GATE_NODE_POSITIONS.map((topPct, i) => (
+                      <span
+                        key={i}
+                        className="hero-gate-node absolute left-1/2 -translate-x-1/2 -translate-y-1/2 w-5 h-5 rounded-full will-change-transform"
+                        style={{
+                          top: `${topPct}%`,
+                          background:
+                            'radial-gradient(circle, rgba(255,140,80,0.95) 0%, rgba(255,77,61,0.42) 45%, transparent 75%)',
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
                 <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#08090c]/80 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-5 right-5 z-[4] flex items-center justify-between text-xs">
