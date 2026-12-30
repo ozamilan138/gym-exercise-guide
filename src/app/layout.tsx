@@ -7,8 +7,8 @@ const spaceGrotesk = Space_Grotesk({ subsets: ['latin'], variable: '--font-space
 const jetbrainsMono = JetBrains_Mono({ subsets: ['latin'], variable: '--font-mono', weight: ['400', '500', '600'] });
 
 export const metadata: Metadata = {
-  title: 'FORM 3D — Realistic Interactive Gym Exercise Guide',
-  description: 'Next.js interactive gym exercise guide with real skin-rigged 3D human models, commercial Gym3D machines, muscle highlighting, and correct-form vs mistake comparisons.',
+  title: 'EightGates — Unlock Your True Form in 3D',
+  description: 'Interactive 3D gym exercise guide with realistic muscle targeting, 360° views, and instant mistake checks. Zero sign-up, zero clutter.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

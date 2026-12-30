@@ -11,6 +11,7 @@ import { prefetchClip } from '@/lib/thumbnails';
 import Hero3DStage from '@/components/Hero3DStage';
 import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
+import BrandLogo from '@/components/BrandLogo';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -179,12 +180,10 @@ export default function GymApp() {
         {/* Minimal Sticky Header */}
         <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl">
           <div className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-            <a href="#top" className="flex items-center gap-2.5">
-              <div className="w-7 h-7 rounded-lg bg-[var(--surface-subtle)] border border-[var(--border-strong)] grid place-items-center">
-                <span className="w-2 h-2 rounded-full bg-[var(--accent)]" />
-              </div>
-              <span className="font-display font-bold text-[16px] tracking-tight">
-                FORM <span className="text-[var(--accent)]">3D</span>
+            <a href="#top" className="flex items-center gap-2.5 text-[var(--text)]">
+              <BrandLogo className="w-8 h-8 shrink-0" />
+              <span className="font-display font-bold text-[17px] tracking-tight leading-none">
+                Eight<span className="text-[var(--accent)]">Gates</span>
               </span>
             </a>
 
