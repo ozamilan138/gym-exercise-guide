@@ -1,0 +1,486 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { ExercisePlayer, type Sex } from '@/lib/player';
+import { BASE_PATH, type ExerciseItem } from '@/data/exercises';
+import { CLIP_META } from '@/data/clipMeta';
+import { X, ChevronLeft, ChevronRight, Play, Pause, AlertTriangle, CheckCircle2 } from 'lucide-react';
+
+interface ExerciseModalProps {
+  exercise: ExerciseItem | null;
+  index: number;
+  total: number;
+  sex: Sex;
+  onSexChange: (sex: Sex) => void;
+  theme: 'dark' | 'light';
+  globalPlaying: boolean;
+  globalSpeed: number;
+  onClose: () => void;
+  onPrev: () => void;
+  onNext: () => void;
+}
+
+export default function ExerciseModal({
+  exercise,
+  index,
+  total,
+  sex,
+  onSexChange,
+  theme,
+  globalPlaying,
+  globalSpeed,
+  onClose,
+  onPrev,
+  onNext,
+}: ExerciseModalProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const playerRef = useRef<ExercisePlayer | null>(null);
+
+  const [variantIdx, setVariantIdx] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [playing, setPlaying] = useState(globalPlaying);
+  const [speed, setSpeed] = useState(globalSpeed);
+  const [frame, setFrame] = useState(0);
+  const [frames, setFrames] = useState(1);
+  const [selectedMuscle, setSelectedMuscle] = useState(0); // 0 = all, 1..N = isolate
+  const [activeMistakeId, setActiveMistakeId] = useState<string | null>(null);
+  const [showWrong, setShowWrong] = useState(false);
+
+  const activeClipId = exercise
+    ? exercise.variants?.[variantIdx]?.clipId ?? exercise.clipId
+    : null;
+  const meta = activeClipId ? CLIP_META[activeClipId] : null;
+
+  // Reset local modal controls when exercise changes
+  useEffect(() => {
+    setVariantIdx(0);
+    setSelectedMuscle(0);
+    setActiveMistakeId(null);
+    setShowWrong(false);
+    setPlaying(globalPlaying);
+    setSpeed(globalSpeed);
+  }, [exercise?.id, globalPlaying, globalSpeed]);
+
+  // Mount Three.js ExercisePlayer once when modal is open
+  useEffect(() => {
+    if (!exercise || !canvasRef.current) return;
+    const p = new ExercisePlayer(canvasRef.current, {
+      data: `${BASE_PATH}/data`,
+      accent: theme === 'light' ? 0xdc3f2e : 0xff4d3d,
+      background: null,
+      onFrame: (f) => setFrame(f),
+      onMuscle: (m) => setSelectedMuscle(m),
+    });
+    playerRef.current = p;
+    return () => {
+      p.dispose();
+      playerRef.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(exercise)]);
+
+  // Theme update
+  useEffect(() => {
+    playerRef.current?.setColors(theme === 'light' ? 0xdc3f2e : 0xff4d3d, null);
+  }, [theme]);
+
+  // Load clip
+  useEffect(() => {
+    const p = playerRef.current;
+    if (!p || !activeClipId) return;
+    let alive = true;
+    setLoading(true);
+    setSelectedMuscle(0);
+    setActiveMistakeId(null);
+    setShowWrong(false);
+    const shares = meta?.muscles.map((m) => m.share) ?? [1];
+    p.load(activeClipId, sex, shares)
+      .then((ok) => {
+        if (!alive || !ok) return;
+        setFrames(Math.max(1, p.frames));
+        p.speed = speed;
+        if (playing) p.play();
+        else p.pause();
+        setLoading(false);
+      })
+      .catch(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeClipId, sex]);
+
+  // Playback sync
+  useEffect(() => {
+    const p = playerRef.current;
+    if (!p) return;
+    p.speed = speed;
+    if (playing) p.play();
+    else p.pause();
+  }, [playing, speed]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    if (!exercise) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+      else if (e.key === 'ArrowLeft') onPrev();
+      else if (e.key === 'ArrowRight') onNext();
+      else if (e.code === 'Space') {
+        e.preventDefault();
+        setPlaying((prev) => !prev);
+      }
+    };
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = '';
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [exercise, onClose, onPrev, onNext]);
+
+  if (!exercise) return null;
+
+  const handleSelectMuscle = (mIdx: number) => {
+    const next = selectedMuscle === mIdx ? 0 : mIdx;
+    setSelectedMuscle(next);
+    playerRef.current?.select(next);
+  };
+
+  const handleMistakeToggle = (m: { id: string; region: string }) => {
+    const p = playerRef.current;
+    if (!p) return;
+    if (activeMistakeId === m.id) {
+      // Toggle between wrong form and right form at the SAME camera angle!
+      const nextWrong = !showWrong;
+      setShowWrong(nextWrong);
+      p.compare({ id: m.id, region: m.region }, nextWrong);
+    } else {
+      setActiveMistakeId(m.id);
+      setShowWrong(true);
+      p.compare({ id: m.id, region: m.region }, true);
+    }
+  };
+
+  const clearMistake = () => {
+    setActiveMistakeId(null);
+    setShowWrong(false);
+    playerRef.current?.compare(null);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-5 bg-black/75 backdrop-blur-md overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-ex-title"
+        className="w-full max-w-5xl max-h-[93dvh] flex flex-col rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
+      >
+        {/* Top bar */}
+        <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-[var(--border)] bg-[var(--surface)] shrink-0">
+          <div className="flex items-center gap-3">
+            <span className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+              {exercise.isWarmup ? 'Warm-up' : exercise.group}
+            </span>
+            <span className="font-mono-ui text-[11px] text-[var(--text-muted)]">
+              {index + 1} / {total}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={onPrev}
+              aria-label="Previous exercise"
+              className="w-9 h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text)] transition"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onNext}
+              aria-label="Next exercise"
+              className="w-9 h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text)] transition"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="w-9 h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text)] transition"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Body */}
+        <div className="overflow-y-auto p-4 sm:p-6 space-y-5">
+          {/* Title row */}
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 id="modal-ex-title" className="font-display text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
+                {exercise.name}
+              </h2>
+              <p className="mt-1.5 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+                <span className={`w-2 h-2 rounded-full ${exercise.isWarmup ? 'bg-[var(--support)]' : 'bg-[var(--accent)]'}`} />
+                <span>
+                  Targets{' '}
+                  <strong className={exercise.isWarmup ? 'text-[var(--support-text)]' : 'text-[var(--accent-text)]'}>
+                    {exercise.area}
+                  </strong>
+                </span>
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {exercise.variants && (
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]">
+                  {exercise.variants.map((v, i) => (
+                    <button
+                      key={v.clipId}
+                      type="button"
+                      onClick={() => setVariantIdx(i)}
+                      className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                        i === variantIdx
+                          ? 'bg-[var(--text)] text-[var(--bg)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {v.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {/* Male / Female body selector */}
+              <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]" role="group" aria-label="Body model">
+                {(['male', 'female'] as Sex[]).map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => onSexChange(s)}
+                    className={`px-3 py-1 rounded-full text-xs font-medium capitalize transition ${
+                      sex === s
+                        ? 'bg-[var(--accent)] text-white'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
+                    }`}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* 3D Stage + Muscles / Mistakes Sidebar */}
+          <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
+            {/* Live 3D Stage */}
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden flex flex-col">
+              <div className="relative aspect-[4/3] w-full stage-surface touch-none cursor-grab active:cursor-grabbing">
+                <canvas ref={canvasRef} className="w-full h-full block" />
+                {loading && (
+                  <div className="absolute inset-0 grid place-items-center bg-[var(--stage-bg)]/75 backdrop-blur-sm">
+                    <div className="flex items-center gap-2 text-xs font-mono-ui text-[var(--text-secondary)]">
+                      <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                      Loading 3D animation…
+                    </div>
+                  </div>
+                )}
+
+                {activeMistakeId && (
+                  <div
+                    className={`absolute top-3 left-3 px-2.5 py-1 rounded-full text-[11px] font-mono-ui font-semibold flex items-center gap-1.5 backdrop-blur-md border ${
+                      showWrong
+                        ? 'bg-[var(--bad-soft)] text-[var(--bad)] border-[var(--bad)]/40'
+                        : 'bg-[var(--good-soft)] text-[var(--good)] border-[var(--good)]/40'
+                    }`}
+                  >
+                    {showWrong ? <AlertTriangle className="w-3.5 h-3.5" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                    <span>{showWrong ? 'WRONG FORM' : 'GOOD FORM'}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* Controls & frame scrubber */}
+              <div className="p-3 border-t border-[var(--border)] bg-[var(--surface)] flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setPlaying((p) => !p)}
+                  className="w-8 h-8 rounded-full grid place-items-center bg-[var(--text)] text-[var(--bg)] shrink-0 hover:opacity-90 transition"
+                  aria-label={playing ? 'Pause' : 'Play'}
+                >
+                  {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
+                </button>
+
+                <input
+                  type="range"
+                  min={0}
+                  max={Math.max(0, frames - 1)}
+                  value={frame}
+                  aria-label="Frame scrubber"
+                  onChange={(e) => {
+                    setPlaying(false);
+                    const f = Number(e.target.value);
+                    setFrame(f);
+                    playerRef.current?.seek(f);
+                  }}
+                  className="scrubber flex-1 min-w-[100px]"
+                />
+
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] shrink-0">
+                  {[0.5, 1, 1.5].map((sp) => (
+                    <button
+                      key={sp}
+                      type="button"
+                      onClick={() => setSpeed(sp)}
+                      className={`px-2 py-0.5 rounded-full font-mono-ui text-[10.5px] font-semibold transition ${
+                        speed === sp ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {sp}×
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Muscles + Mistake Comparison Panel */}
+            <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-4 flex flex-col gap-4">
+              {/* Target muscles (click to isolate!) */}
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Muscles Worked
+                  </span>
+                  {selectedMuscle > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => handleSelectMuscle(0)}
+                      className="text-[10.5px] font-mono-ui text-[var(--accent-text)] hover:underline"
+                    >
+                      Show all
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-1.5">
+                  {(meta?.muscles ?? []).map((m, i) => {
+                    const mIdx = i + 1;
+                    const active = selectedMuscle === mIdx;
+                    return (
+                      <button
+                        key={m.name}
+                        type="button"
+                        onClick={() => handleSelectMuscle(mIdx)}
+                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg border text-left transition ${
+                          active
+                            ? 'bg-[var(--accent-soft)] border-[var(--border-glow)]'
+                            : 'bg-[var(--surface-subtle)] border-[var(--border)] hover:border-[var(--border-strong)]'
+                        }`}
+                      >
+                        <span className="text-xs font-medium flex-1">{m.name}</span>
+                        <div className="w-20 h-1.5 rounded-full bg-black/20 overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-[var(--accent)]"
+                            style={{ width: `${Math.round(m.share * 100)}%`, opacity: 0.45 + m.share * 0.55 }}
+                          />
+                        </div>
+                        <span className="font-mono-ui text-[10px] text-[var(--text-muted)] w-8 text-right">
+                          {Math.round(m.share * 100)}%
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">Tap any muscle to isolate it on the 3D body.</p>
+              </div>
+
+              {/* Common Mistakes vs Good Form toggle */}
+              {meta?.mistakes && meta.mistakes.length > 0 && (
+                <div className="pt-3 border-t border-[var(--border)]">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Compare Mistakes
+                    </span>
+                    {activeMistakeId && (
+                      <button
+                        type="button"
+                        onClick={clearMistake}
+                        className="text-[10.5px] font-mono-ui text-[var(--text-muted)] hover:text-[var(--text)]"
+                      >
+                        Reset view
+                      </button>
+                    )}
+                  </div>
+                  <div className="space-y-1.5">
+                    {meta.mistakes.map((m) => {
+                      const isActive = activeMistakeId === m.id;
+                      return (
+                        <button
+                          key={m.id}
+                          type="button"
+                          onClick={() => handleMistakeToggle(m)}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg border text-left text-xs transition ${
+                            isActive
+                              ? showWrong
+                                ? 'bg-[var(--bad-soft)] border-[var(--bad)]/40 text-[var(--bad)]'
+                                : 'bg-[var(--good-soft)] border-[var(--good)]/40 text-[var(--good)]'
+                              : 'bg-[var(--surface-subtle)] border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)]'
+                          }`}
+                        >
+                          <span className="font-medium">{m.label}</span>
+                          {isActive && (
+                            <span className="font-mono-ui text-[9.5px] uppercase shrink-0">
+                              {showWrong ? 'See good →' : 'See wrong →'}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Form steps & cues */}
+          <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-4">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">
+              <h3 className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-3">
+                How to do it
+              </h3>
+              <ol className="space-y-2 pl-5 list-decimal text-sm text-[var(--text)]">
+                {exercise.steps.map((s) => (
+                  <li key={s} className="leading-relaxed marker:text-[var(--accent)] marker:font-semibold">
+                    {s}
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4 sm:p-5 flex flex-col gap-3">
+              <div>
+                <h3 className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+                  Keep in mind
+                </h3>
+                <p className="text-sm text-[var(--text)] leading-relaxed">{exercise.tip}</p>
+              </div>
+              <div className="pt-3 border-t border-[var(--border)]">
+                <span className="block font-mono-ui text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-text)] mb-1">
+                  Focus cue
+                </span>
+                <p className="text-sm font-medium text-[var(--text)]">{exercise.cue}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
