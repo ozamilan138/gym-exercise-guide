@@ -2,21 +2,17 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { ExercisePlayer, type Sex } from '@/lib/player';
+import { ExercisePlayer } from '@/lib/player';
 import { BASE_PATH, type ExerciseItem } from '@/data/exercises';
 import { CLIP_META } from '@/data/clipMeta';
 import { getThumbnailUrl } from '@/lib/thumbnails';
-import { X, ChevronLeft, ChevronRight, Play, Pause, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
 
 interface ExerciseModalProps {
   exercise: ExerciseItem | null;
   index: number;
   total: number;
-  sex: Sex;
-  onSexChange: (sex: Sex) => void;
   theme: 'dark' | 'light';
-  globalPlaying: boolean;
-  globalSpeed: number;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -26,11 +22,7 @@ export default function ExerciseModal({
   exercise,
   index,
   total,
-  sex,
-  onSexChange,
   theme,
-  globalPlaying,
-  globalSpeed,
   onClose,
   onPrev,
   onNext,
@@ -42,8 +34,6 @@ export default function ExerciseModal({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [retryTick, setRetryTick] = useState(0);
-  const [playing, setPlaying] = useState(globalPlaying);
-  const [speed, setSpeed] = useState(globalSpeed);
   const [frame, setFrame] = useState(0);
   const [frames, setFrames] = useState(1);
   const [selectedMuscle, setSelectedMuscle] = useState(0);
@@ -61,11 +51,9 @@ export default function ExerciseModal({
     setActiveMistakeId(null);
     setShowWrong(false);
     setLoadError(false);
-    setPlaying(globalPlaying);
-    setSpeed(globalSpeed);
-  }, [exercise?.id, globalPlaying, globalSpeed]);
+  }, [exercise?.id]);
 
-  // Single guaranteed lifecycle: create player if needed, then load clip cleanly!
+  // Guaranteed single lifecycle: initialize player, load clip, always clear loader
   useEffect(() => {
     if (!exercise || !activeClipId) {
       if (playerRef.current) {
@@ -97,14 +85,12 @@ export default function ExerciseModal({
     setShowWrong(false);
 
     const shares = CLIP_META[activeClipId]?.muscles.map((m) => m.share) ?? [1];
-    p.load(activeClipId, sex, shares)
+    p.load(activeClipId, 'male', shares)
       .then((ok) => {
         if (!alive) return;
         if (ok) {
           setFrames(Math.max(1, p.frames));
-          p.speed = speed;
-          if (playing) p.play();
-          else p.pause();
+          p.play();
         }
       })
       .catch(() => {
@@ -118,9 +104,8 @@ export default function ExerciseModal({
       alive = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [exercise?.id, activeClipId, sex, retryTick]);
+  }, [exercise?.id, activeClipId, retryTick]);
 
-  // Dispose WebGL cleanly when modal unmounts
   useEffect(() => {
     return () => {
       playerRef.current?.dispose();
@@ -133,23 +118,11 @@ export default function ExerciseModal({
   }, [theme]);
 
   useEffect(() => {
-    const p = playerRef.current;
-    if (!p) return;
-    p.speed = speed;
-    if (playing) p.play();
-    else p.pause();
-  }, [playing, speed]);
-
-  useEffect(() => {
     if (!exercise) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
       else if (e.key === 'ArrowLeft') onPrev();
       else if (e.key === 'ArrowRight') onNext();
-      else if (e.code === 'Space') {
-        e.preventDefault();
-        setPlaying((prev) => !prev);
-      }
     };
     document.body.style.overflow = 'hidden';
     window.addEventListener('keydown', onKey);
@@ -250,7 +223,7 @@ export default function ExerciseModal({
               </div>
             </div>
 
-            {/* Scrollable Body */}
+            {/* Body */}
             <div className="overflow-y-auto p-4 sm:p-6 space-y-5" data-lenis-prevent>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -259,62 +232,40 @@ export default function ExerciseModal({
                   </h2>
                   <p className="mt-1.5 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
                     <span className={`w-2 h-2 rounded-full ${exercise.isWarmup ? 'bg-[var(--support)]' : 'bg-[var(--accent)]'}`} />
-                    <span>
-                      Targets{' '}
-                      <strong className={exercise.isWarmup ? 'text-[var(--support-text)]' : 'text-[var(--accent-text)]'}>
-                        {exercise.area}
-                      </strong>
-                    </span>
+                    <strong className={exercise.isWarmup ? 'text-[var(--support-text)]' : 'text-[var(--accent-text)]'}>
+                      {exercise.area}
+                    </strong>
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                  {exercise.variants && (
-                    <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]">
-                      {exercise.variants.map((v, i) => (
-                        <button
-                          key={v.clipId}
-                          type="button"
-                          onClick={() => setVariantIdx(i)}
-                          className={`px-3 py-1 rounded-full text-xs font-medium transition ${
-                            i === variantIdx
-                              ? 'bg-[var(--text)] text-[var(--bg)]'
-                              : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
-                          }`}
-                        >
-                          {v.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-
-                  <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]" role="group" aria-label="Body model">
-                    {(['male', 'female'] as Sex[]).map((s) => (
+                {exercise.variants && (
+                  <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]">
+                    {exercise.variants.map((v, i) => (
                       <button
-                        key={s}
+                        key={v.clipId}
                         type="button"
-                        onClick={() => onSexChange(s)}
-                        className={`px-3 py-1 rounded-full text-xs font-medium capitalize transition ${
-                          sex === s
-                            ? 'bg-[var(--accent)] text-white'
+                        onClick={() => setVariantIdx(i)}
+                        className={`px-3 py-1 rounded-full text-xs font-medium transition ${
+                          i === variantIdx
+                            ? 'bg-[var(--text)] text-[var(--bg)]'
                             : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
                         }`}
                       >
-                        {s}
+                        {v.label}
                       </button>
                     ))}
                   </div>
-                </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-[1.55fr_1fr] gap-4">
-                {/* Live 3D Stage */}
+                {/* 3D Stage */}
                 <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden flex flex-col">
                   <div className="relative aspect-[4/3] w-full stage-surface touch-none cursor-grab active:cursor-grabbing">
                     {loading && activeClipId && (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={getThumbnailUrl(activeClipId, sex)}
+                        src={getThumbnailUrl(activeClipId, 'male')}
                         alt={exercise.name}
                         className="absolute inset-0 w-full h-full object-contain pointer-events-none"
                       />
@@ -335,7 +286,7 @@ export default function ExerciseModal({
                         className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-full bg-[var(--accent)] text-white flex items-center gap-1.5 text-xs font-medium shadow-lg"
                       >
                         <RotateCcw className="w-3.5 h-3.5" />
-                        <span>Retry loading 3D</span>
+                        <span>Retry</span>
                       </button>
                     )}
 
@@ -353,17 +304,8 @@ export default function ExerciseModal({
                     )}
                   </div>
 
-                  {/* Controls & frame scrubber */}
-                  <div className="p-3 border-t border-[var(--border)] bg-[var(--surface)] flex flex-wrap items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setPlaying((p) => !p)}
-                      className="w-8 h-8 rounded-full grid place-items-center bg-[var(--text)] text-[var(--bg)] shrink-0 hover:opacity-90 transition"
-                      aria-label={playing ? 'Pause' : 'Play'}
-                    >
-                      {playing ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 ml-0.5" />}
-                    </button>
-
+                  {/* Clean frame scrubber only */}
+                  <div className="px-4 py-3 border-t border-[var(--border)] bg-[var(--surface)] flex items-center">
                     <input
                       type="range"
                       min={0}
@@ -371,28 +313,12 @@ export default function ExerciseModal({
                       value={frame}
                       aria-label="Frame scrubber"
                       onChange={(e) => {
-                        setPlaying(false);
                         const f = Number(e.target.value);
                         setFrame(f);
                         playerRef.current?.seek(f);
                       }}
-                      className="scrubber flex-1 min-w-[100px]"
+                      className="scrubber w-full"
                     />
-
-                    <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] shrink-0">
-                      {[0.5, 1, 1.5].map((sp) => (
-                        <button
-                          key={sp}
-                          type="button"
-                          onClick={() => setSpeed(sp)}
-                          className={`px-2 py-0.5 rounded-full font-mono-ui text-[10.5px] font-semibold transition ${
-                            speed === sp ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
-                          }`}
-                        >
-                          {sp}×
-                        </button>
-                      ))}
-                    </div>
                   </div>
                 </div>
 
@@ -401,7 +327,7 @@ export default function ExerciseModal({
                   <div>
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                        Muscles Worked
+                        Muscles
                       </span>
                       {selectedMuscle > 0 && (
                         <button
@@ -435,21 +361,17 @@ export default function ExerciseModal({
                                 style={{ width: `${Math.round(m.share * 100)}%`, opacity: 0.45 + m.share * 0.55 }}
                               />
                             </div>
-                            <span className="font-mono-ui text-[10px] text-[var(--text-muted)] w-8 text-right">
-                              {Math.round(m.share * 100)}%
-                            </span>
                           </button>
                         );
                       })}
                     </div>
-                    <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">Tap any muscle to isolate it on the 3D body.</p>
                   </div>
 
                   {meta?.mistakes && meta.mistakes.length > 0 && (
                     <div className="pt-3 border-t border-[var(--border)]">
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                          Compare Mistakes
+                          Common Mistakes
                         </span>
                         {activeMistakeId && (
                           <button
@@ -457,7 +379,7 @@ export default function ExerciseModal({
                             onClick={clearMistake}
                             className="text-[10.5px] font-mono-ui text-[var(--text-muted)] hover:text-[var(--text)]"
                           >
-                            Reset view
+                            Reset
                           </button>
                         )}
                       </div>
@@ -480,7 +402,7 @@ export default function ExerciseModal({
                               <span className="font-medium">{m.label}</span>
                               {isActive && (
                                 <span className="font-mono-ui text-[9.5px] uppercase shrink-0">
-                                  {showWrong ? 'See good →' : 'See wrong →'}
+                                  {showWrong ? 'Good →' : 'Wrong →'}
                                 </span>
                               )}
                             </button>
@@ -505,19 +427,11 @@ export default function ExerciseModal({
                     ))}
                   </ol>
                 </div>
-                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4 sm:p-5 flex flex-col gap-3">
-                  <div>
-                    <h3 className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
-                      Keep in mind
-                    </h3>
-                    <p className="text-sm text-[var(--text)] leading-relaxed">{exercise.tip}</p>
-                  </div>
-                  <div className="pt-3 border-t border-[var(--border)]">
-                    <span className="block font-mono-ui text-[10px] font-semibold uppercase tracking-wider text-[var(--accent-text)] mb-1">
-                      Focus cue
-                    </span>
-                    <p className="text-sm font-medium text-[var(--text)]">{exercise.cue}</p>
-                  </div>
+                <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4 sm:p-5">
+                  <h3 className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-2">
+                    Keep in mind
+                  </h3>
+                  <p className="text-sm text-[var(--text)] leading-relaxed">{exercise.tip}</p>
                 </div>
               </div>
             </div>
