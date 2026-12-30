@@ -16,6 +16,21 @@ import WorkoutTracker from '@/components/WorkoutTracker';
 import AuthDialog from '@/components/AuthDialog';
 import ProfileDialog from '@/components/ProfileDialog';
 import { useTracker } from '@/hooks/useTracker';
+import DecryptedText from '@/components/portfolio/DecryptedText';
+import Magnetic from '@/components/portfolio/Magnetic';
+
+const HERO_EMBERS = [
+  { left: '18%', size: 3, delay: 0, dur: 3.4, drift: -18 },
+  { left: '28%', size: 2.5, delay: 0.7, dur: 4.1, drift: 14 },
+  { left: '37%', size: 3.5, delay: 1.4, dur: 3.8, drift: -10 },
+  { left: '46%', size: 2, delay: 0.3, dur: 4.5, drift: 12 },
+  { left: '52%', size: 3, delay: 1.9, dur: 3.6, drift: -14 },
+  { left: '58%', size: 2.5, delay: 0.9, dur: 4.2, drift: 16 },
+  { left: '66%', size: 3.5, delay: 1.2, dur: 3.5, drift: -12 },
+  { left: '74%', size: 2, delay: 2.1, dur: 4.3, drift: 10 },
+  { left: '82%', size: 3, delay: 0.5, dur: 3.9, drift: -16 },
+  { left: '42%', size: 2.5, delay: 2.6, dur: 4.0, drift: 18 },
+];
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -27,6 +42,8 @@ export default function GymApp() {
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const tracker = useTracker();
+  const heroImgRef = useRef<HTMLImageElement | null>(null);
+  const heroGlowRef = useRef<HTMLDivElement | null>(null);
 
   const handleAccountClick = () => {
     if (tracker.userId) setProfileOpen(true);
@@ -102,6 +119,44 @@ export default function GymApp() {
         clearProps: 'transform,opacity',
       });
 
+      if (heroImgRef.current) {
+        gsap.fromTo(
+          heroImgRef.current,
+          { scale: 1 },
+          { scale: 1.055, duration: 4.2, ease: 'sine.inOut', repeat: -1, yoyo: true }
+        );
+      }
+
+      if (heroGlowRef.current) {
+        gsap.fromTo(
+          heroGlowRef.current,
+          { opacity: 0.28, scale: 0.92 },
+          { opacity: 0.72, scale: 1.08, duration: 2.8, ease: 'sine.inOut', repeat: -1, yoyo: true }
+        );
+      }
+
+      document.querySelectorAll<HTMLElement>('.hero-ember-dot').forEach((dot, idx) => {
+        const cfg = HERO_EMBERS[idx];
+        if (!cfg) return;
+        gsap.fromTo(
+          dot,
+          { y: 20, x: 0, opacity: 0, scale: 0.7 },
+          {
+            y: -320,
+            x: cfg.drift,
+            opacity: 0.92,
+            scale: 1.15,
+            duration: cfg.dur,
+            delay: cfg.delay,
+            ease: 'power1.out',
+            repeat: -1,
+            onRepeat: () => {
+              gsap.set(dot, { y: 20, x: 0, opacity: 0 });
+            },
+          }
+        );
+      });
+
       if (progressRef.current) {
         gsap.to(progressRef.current, {
           scaleX: 1,
@@ -112,7 +167,7 @@ export default function GymApp() {
     });
 
     return () => ctx.revert();
-  }, []);
+  }, [view]);
 
   useEffect(() => {
     if (view !== 'guide') return;
@@ -174,11 +229,15 @@ export default function GymApp() {
         <div ref={progressRef} className="scroll-bar-fill w-full h-full" />
       </div>
 
-      {/* Subtle ambient glow */}
+      {/* Simple static ambient glow */}
       <div className="fixed inset-0 z-0 pointer-events-none overflow-hidden" aria-hidden="true">
         <div
-          className="absolute -top-48 left-1/2 -translate-x-1/2 w-[680px] h-[420px] rounded-full blur-[120px]"
+          className="absolute -top-48 left-1/2 -translate-x-1/2 w-[720px] h-[440px] rounded-full blur-[130px]"
           style={{ background: 'var(--orb-1)' }}
+        />
+        <div
+          className="absolute top-[30%] -right-40 w-[420px] h-[420px] rounded-full blur-[140px]"
+          style={{ background: 'var(--orb-2)' }}
         />
       </div>
 
@@ -321,34 +380,65 @@ export default function GymApp() {
           <div className="grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-8 lg:gap-12 items-center">
             <div>
               <h1 className="hero-anim font-display text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-tight leading-[1.03] mb-4">
-                Lift right.<br />
-                <span className="hero-gradient-text">Every single rep.</span>
+                <span className="block">
+                  <DecryptedText text="Lift right." speed={42} />
+                </span>
+                <span className="block hero-gradient-text">
+                  <DecryptedText text="Every single rep." speed={34} />
+                </span>
               </h1>
 
               <p className="hero-anim text-[15.5px] sm:text-lg text-[var(--text-secondary)] leading-relaxed max-w-md mb-7">
                 Clear 3D form, real target muscles, and instant mistake checks. Zero sign-up, zero clutter.
               </p>
 
-              <a
-                href="#routine"
-                className="hero-anim inline-flex items-center gap-2 h-11 px-5 rounded-full bg-[var(--accent)] text-white text-sm font-semibold shadow-lg shadow-[var(--accent)]/25 hover:-translate-y-0.5 transition"
-              >
-                <span>Browse exercises</span>
-                <ArrowDown className="w-4 h-4" />
-              </a>
+              <Magnetic strength={0.3}>
+                <a
+                  href="#routine"
+                  className="hero-anim inline-flex items-center gap-2 h-11 px-5 rounded-full bg-[var(--accent)] text-white text-sm font-semibold shadow-lg shadow-[var(--accent)]/25"
+                >
+                  <span>Browse exercises</span>
+                  <ArrowDown className="w-4 h-4" />
+                </a>
+              </Magnetic>
             </div>
 
             <div className="hero-anim">
               <div className="relative h-[340px] sm:h-[410px] rounded-3xl border border-[var(--border-strong)] bg-[#08090c] overflow-hidden shadow-2xl">
+                <div
+                  ref={heroGlowRef}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute -inset-6 rounded-full blur-3xl z-0"
+                  style={{
+                    background:
+                      'radial-gradient(circle at 50% 55%, rgba(255,77,61,0.45) 0%, rgba(245,166,35,0.18) 38%, transparent 72%)',
+                  }}
+                />
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
+                  ref={heroImgRef}
                   src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
                   alt="Eight glowing red-amber energy gates down the spine"
                   fetchPriority="high"
-                  className="w-full h-full object-cover object-center"
+                  className="relative z-[1] w-full h-full object-cover object-center will-change-transform"
                 />
-                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08090c]/80 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-5 right-5 flex items-center justify-between text-xs">
+                <div className="pointer-events-none absolute inset-0 z-[2] overflow-hidden" aria-hidden="true">
+                  {HERO_EMBERS.map((em, i) => (
+                    <span
+                      key={i}
+                      className="hero-ember-dot absolute bottom-0 rounded-full will-change-transform"
+                      style={{
+                        left: em.left,
+                        width: em.size,
+                        height: em.size,
+                        background: i % 2 === 0 ? '#ff6a4d' : '#fbbf4f',
+                        boxShadow: '0 0 8px #ff4d3d',
+                      }}
+                    />
+                  ))}
+                </div>
+                <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#08090c]/80 via-transparent to-transparent" />
+                <div className="absolute bottom-4 left-5 right-5 z-[4] flex items-center justify-between text-xs">
                   <span className="font-mono-ui uppercase tracking-widest text-neutral-200">
                     Eight Inner Gates
                   </span>
