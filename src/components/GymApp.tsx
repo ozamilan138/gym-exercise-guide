@@ -7,16 +7,19 @@ import Lenis from 'lenis';
 import { motion } from 'motion/react';
 import { Sun, Moon, ArrowDown, ChevronDown } from 'lucide-react';
 import { EXERCISES, GROUPS, WARMUPS, type ExerciseItem } from '@/data/exercises';
+import { ALL_TRACKABLE_EXERCISES } from '@/data/defaultSplit';
 import { prefetchClip } from '@/lib/thumbnails';
 import Hero3DStage from '@/components/Hero3DStage';
 import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
 import BrandLogo from '@/components/BrandLogo';
+import WorkoutTracker from '@/components/WorkoutTracker';
 
 gsap.registerPlugin(ScrollTrigger);
 
 export default function GymApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  const [view, setView] = useState<'guide' | 'tracker'>('guide');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [hiddenWarmups, setHiddenWarmups] = useState<Record<string, boolean>>({});
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
@@ -103,6 +106,7 @@ export default function GymApp() {
   }, []);
 
   useEffect(() => {
+    if (view !== 'guide') return;
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return;
     const targets = document.querySelectorAll('.exercise-card');
@@ -129,12 +133,13 @@ export default function GymApp() {
     return () => {
       triggers.forEach((t) => t.kill());
     };
-  }, [activeGroup]);
+  }, [activeGroup, view]);
 
   const modalList = useMemo(() => {
     if (modalItem?.isWarmup) return Object.values(WARMUPS);
+    if (modalItem?.id === 'reverse-ez-bar-forearm') return ALL_TRACKABLE_EXERCISES;
     return EXERCISES;
-  }, [modalItem?.isWarmup]);
+  }, [modalItem?.isWarmup, modalItem?.id]);
 
   const modalIndex = useMemo(() => {
     if (!modalItem) return 0;
@@ -179,25 +184,71 @@ export default function GymApp() {
       <div className="relative z-10">
         {/* Minimal Sticky Header */}
         <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl">
-          <div className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-            <a href="#top" className="flex items-center gap-2.5 text-[var(--text)]">
+          <div className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+            <a
+              href="#top"
+              onClick={() => setView('guide')}
+              className="flex items-center gap-2.5 text-[var(--text)] shrink-0"
+            >
               <BrandLogo className="w-8 h-8 shrink-0" />
               <span className="font-display font-bold text-[17px] tracking-tight leading-none">
                 Eight<span className="text-[var(--accent)]">Gates</span>
               </span>
             </a>
 
-            <button
-              type="button"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="w-9 h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] transition"
-            >
-              {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
+            <div className="flex items-center gap-2">
+              <div
+                className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]"
+                role="tablist"
+                aria-label="App view"
+              >
+                {(
+                  [
+                    { id: 'guide', label: 'Guide' },
+                    { id: 'tracker', label: 'Tracker' },
+                  ] as const
+                ).map((tab) => {
+                  const active = view === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => {
+                        setView(tab.id);
+                        window.scrollTo({ top: 0 });
+                      }}
+                      className={`relative h-7 px-3 rounded-full text-xs font-semibold transition-colors ${
+                        active ? 'text-[var(--bg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
+                      }`}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId="activeViewTab"
+                          transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                          className="absolute inset-0 rounded-full bg-[var(--text)]"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="w-9 h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] transition shrink-0"
+              >
+                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
-          <nav className="max-w-[1160px] mx-auto px-4 sm:px-6 pb-2.5" aria-label="Muscle group filter">
+          {view === 'guide' && (
+            <nav className="max-w-[1160px] mx-auto px-4 sm:px-6 pb-2.5" aria-label="Muscle group filter">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {[
                 { id: 'all', label: 'All', isWarmup: false },
@@ -234,9 +285,14 @@ export default function GymApp() {
                 );
               })}
             </div>
-          </nav>
+            </nav>
+          )}
         </header>
 
+        {view === 'tracker' ? (
+          <WorkoutTracker onOpenExercise={(item) => setModalItem(item)} />
+        ) : (
+        <>
         {/* Simplified Product-First Hero */}
         <section id="top" className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-10">
           <div className="grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-8 lg:gap-12 items-center">
@@ -341,6 +397,8 @@ export default function GymApp() {
             })
           )}
         </main>
+        </>
+        )}
 
         <footer className="max-w-[1160px] mx-auto px-4 pb-10 text-center text-xs text-[var(--text-muted)]">
           3D models by{' '}
