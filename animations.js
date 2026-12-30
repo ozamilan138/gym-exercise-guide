@@ -7,7 +7,7 @@
 const ExerciseAnimations = (() => {
   const SVG_NS = 'http://www.w3.org/2000/svg';
 
-  const C = {
+  const PALETTE_LIGHT = {
     floor: '#d8d4cb',
     frame: '#6b675f',
     frameDark: '#4e4b45',
@@ -23,12 +23,42 @@ const ExerciseAnimations = (() => {
     bodyLight: '#3b3f47',
     short: '#1f2226',
     head: '#2d3036',
-    faceHint: '#4b4f58',
+    faceHint: '#5a5f6b',
     primary: '#dc3f2e',
     primaryCore: '#f15b48',
     secondary: '#df9a38',
     arrow: '#8d8980'
   };
+
+  const PALETTE_DARK = {
+    floor: '#282d39',
+    frame: '#767f94',
+    frameDark: '#555d70',
+    frameLight: '#393f4f',
+    pad: '#2d3240',
+    padEdge: '#454c60',
+    metal: '#97a0b5',
+    cable: '#9aa4ba',
+    weight: '#1a1d26',
+    weightRim: '#4a5266',
+    body: '#4f576b',
+    bodyBack: '#313747',
+    bodyLight: '#5c657c',
+    short: '#262b38',
+    head: '#555e73',
+    faceHint: '#8f99b2',
+    primary: '#ff4d3d',
+    primaryCore: '#ff7062',
+    secondary: '#f5a623',
+    arrow: '#7a8399'
+  };
+
+  let C = PALETTE_DARK;
+  function syncThemePalette() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    C = isLight ? PALETTE_LIGHT : PALETTE_DARK;
+  }
+  syncThemePalette();
 
   /* ===== Math & Easing Helpers ===== */
   function lerp(a, b, t) {
@@ -1652,6 +1682,7 @@ const ExerciseAnimations = (() => {
   }
 
   function render(exerciseId, svg, progress, variant) {
+    syncThemePalette();
     const fn = SCENES[exerciseId];
     if (!fn || !svg) return { activation: 0.5, phase: 'MOVE' };
     const scene = svg.querySelector('.scene');
@@ -1662,5 +1693,5 @@ const ExerciseAnimations = (() => {
     return { activation: result.activation, phase: result.phase };
   }
 
-  return { createSVG, render, rebuild };
+  return { createSVG, render, rebuild, syncThemePalette };
 })();

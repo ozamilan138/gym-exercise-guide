@@ -288,6 +288,11 @@ const AnatomyMaps = (() => {
       ? BASE_BODY_BACK + MUSCLES_BACK
       : BASE_BODY_FRONT + MUSCLES_FRONT;
 
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const primaryCol = isLight ? '#dc3f2e' : '#ff4d3d';
+    const primaryStroke = isLight ? '#a8291b' : '#ff7f73';
+    const secCol = isLight ? '#d98d1a' : '#f5a623';
+
     // Initialize muscle opacities so inactive muscles remain clean & hidden
     const allRegions = svg.querySelectorAll('[data-muscle]');
     allRegions.forEach((node) => {
@@ -296,15 +301,15 @@ const AnatomyMaps = (() => {
       const isSecondary = !isPrimary && secondary.includes(id);
       if (isPrimary) {
         node.setAttribute('data-role', 'primary');
-        node.setAttribute('fill', '#dc3f2e');
-        node.setAttribute('fill-opacity', '0.55');
-        node.setAttribute('stroke', '#a8291b');
+        node.setAttribute('fill', primaryCol);
+        node.setAttribute('fill-opacity', '0.62');
+        node.setAttribute('stroke', primaryStroke);
         node.setAttribute('stroke-width', '0.5');
-        node.setAttribute('stroke-opacity', '0.5');
+        node.setAttribute('stroke-opacity', '0.55');
       } else if (isSecondary) {
         node.setAttribute('data-role', 'secondary');
-        node.setAttribute('fill', '#df9a38');
-        node.setAttribute('fill-opacity', '0.3');
+        node.setAttribute('fill', secCol);
+        node.setAttribute('fill-opacity', '0.32');
         node.setAttribute('stroke', 'none');
       } else {
         node.setAttribute('data-role', 'none');
@@ -336,5 +341,20 @@ const AnatomyMaps = (() => {
     });
   }
 
-  return { createSVG, updatePulse };
+  function applyTheme(svg) {
+    if (!svg) return;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const primaryCol = isLight ? '#dc3f2e' : '#ff4d3d';
+    const primaryStroke = isLight ? '#a8291b' : '#ff7f73';
+    const secCol = isLight ? '#d98d1a' : '#f5a623';
+    svg.querySelectorAll('[data-role="primary"]').forEach((n) => {
+      n.setAttribute('fill', primaryCol);
+      n.setAttribute('stroke', primaryStroke);
+    });
+    svg.querySelectorAll('[data-role="secondary"]').forEach((n) => {
+      n.setAttribute('fill', secCol);
+    });
+  }
+
+  return { createSVG, updatePulse, applyTheme };
 })();
