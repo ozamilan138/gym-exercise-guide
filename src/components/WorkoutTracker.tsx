@@ -14,6 +14,7 @@ import {
   ArrowDown,
   RotateCcw,
   Cloud,
+  Calendar,
 } from 'lucide-react';
 import {
   ALL_TRACKABLE_EXERCISES,
@@ -35,6 +36,7 @@ import type { ExerciseItem } from '@/data/exercises';
 import { getThumbnailUrl } from '@/lib/thumbnails';
 import { getExerciseHistory } from '@/lib/trackerStore';
 import type { TrackerController } from '@/hooks/useTracker';
+import WorkoutCalendar from '@/components/WorkoutCalendar';
 
 interface WorkoutTrackerProps {
   tracker: TrackerController;
@@ -71,9 +73,9 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const [mobileCalOpen, setMobileCalOpen] = useState(false);
   const [hydrated, setHydrated] = useState(false);
 
-  // Add-exercise controls (edit mode)
   const [pickId, setPickId] = useState<string>(ALL_TRACKABLE_EXERCISES[0]?.id ?? '');
   const [customName, setCustomName] = useState('');
 
@@ -143,6 +145,12 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
     const nextDate = shiftISO(selectedDate, delta);
     setSelectedDate(nextDate);
     setActiveDay(getDayKeyForDate(nextDate));
+  };
+
+  const handleSelectDate = (iso: string) => {
+    setSelectedDate(iso);
+    setActiveDay(getDayKeyForDate(iso));
+    setMobileCalOpen(false);
   };
 
   const handleUnitToggle = (nextUnit: WeightUnit) => {
@@ -219,6 +227,8 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
     return dayPlan.items.filter((item) => Boolean(getTodayLog(item.id, selectedDate))).length;
   }, [dayPlan.items, getTodayLog, selectedDate]);
 
+  const progressPct = dayPlan.items.length > 0 ? Math.round((completedCount / dayPlan.items.length) * 100) : 0;
+
   const recentDates = useMemo(() => {
     const byDate = new Map<string, WorkoutLog[]>();
     for (const l of logs) {
@@ -234,493 +244,591 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
   const dayMeta = DAYS_META.find((d) => d.key === activeDay)!;
 
   return (
-    <section className="max-w-[980px] mx-auto px-4 sm:px-6 pt-8 pb-20">
-      {/* Top toolbar: Date + Unit + Sync */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] p-1">
-          <button
-            type="button"
-            onClick={() => handleDateShift(-1)}
-            aria-label="Previous day"
-            className="w-8 h-8 rounded-full grid place-items-center text-[var(--text-secondary)] hover:text-[var(--text)]"
-          >
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          <span className="px-2.5 text-xs sm:text-sm font-semibold min-w-[100px] text-center">
-            {hydrated ? formatReadableDate(selectedDate) : 'Today'}
-          </span>
-          <button
-            type="button"
-            onClick={() => handleDateShift(1)}
-            aria-label="Next day"
-            className="w-8 h-8 rounded-full grid place-items-center text-[var(--text-secondary)] hover:text-[var(--text)]"
-          >
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
+    <section className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-7 pb-20">
+      <div className="grid grid-cols-1 lg:grid-cols-[316px_1fr] gap-6 items-start">
+        {/* LEFT SIDEBAR (sticky on desktop): Calendar + Progress + Unit + Account */}
+        <aside className="hidden lg:flex flex-col gap-3.5 sticky top-20">
+          <WorkoutCalendar
+            selectedDate={selectedDate}
+            logs={logs}
+            plan={plan}
+            onSelectDate={handleSelectDate}
+          />
 
-        <div className="flex items-center gap-2">
-          <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium">
-            {(['kg', 'lb'] as WeightUnit[]).map((u) => (
-              <button
-                key={u}
-                type="button"
-                onClick={() => handleUnitToggle(u)}
-                className={`px-2.5 h-7 rounded-full transition ${
-                  unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
-                }`}
-              >
-                {u}
-              </button>
-            ))}
-          </div>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (userId && onOpenProfile) onOpenProfile();
-              else openAuth(null);
-            }}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
-          >
-            {userId ? (
-              <>
-                <span className={`w-1.5 h-1.5 rounded-full ${syncing ? 'bg-[var(--support)] animate-pulse' : 'bg-[var(--good)]'}`} />
-                <Cloud className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">{syncing ? 'Syncing…' : 'Synced'}</span>
-              </>
-            ) : (
-              <>
-                <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" />
-                <span>Sign in</span>
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Day selector pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-2 mb-5">
-        {DAYS_META.map((d) => {
-          const isActive = d.key === activeDay;
-          return (
-            <button
-              key={d.key}
-              type="button"
-              onClick={() => setActiveDay(d.key)}
-              className={`relative h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                isActive ? 'text-[var(--bg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text)] bg-[var(--surface)] border border-[var(--border)]'
-              }`}
-            >
-              {isActive && (
-                <motion.span
-                  layoutId="activeDayPill"
-                  transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-full bg-[var(--text)]"
-                />
-              )}
-              <span className="relative z-10">{d.short}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Selected day heading + Edit toggle */}
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-[var(--border)]">
-        <div className="min-w-0">
-          {editing ? (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-display text-xl font-bold">{dayMeta.label} —</span>
-              <input
-                type="text"
-                value={dayPlan.focus}
-                onChange={(e) => handleFocusChange(e.target.value)}
-                aria-label="Day focus"
-                className="h-9 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm font-medium text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+          {/* Compact Day Progress Card */}
+          <div className="p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-mono-ui uppercase tracking-wider text-[10.5px] text-[var(--text-muted)]">
+                Day progress
+              </span>
+              <span className="font-mono-ui font-semibold text-[var(--text)]">
+                {completedCount} / {dayPlan.items.length}
+              </span>
+            </div>
+            <div className="w-full h-1.5 rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                style={{ width: `${progressPct}%` }}
               />
             </div>
-          ) : (
-            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-              {dayMeta.label}{' '}
-              <span className="text-[var(--accent)]">{dayPlan.focus}</span>
-            </h1>
-          )}
-          {dayPlan.items.length > 0 && !editing && (
-            <p className="mt-1 text-xs font-mono-ui text-[var(--text-muted)]">
-              {completedCount} / {dayPlan.items.length} logged · {selectedDate}
-            </p>
-          )}
-        </div>
 
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAllHistory((v) => !v)}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
-              showAllHistory
-                ? 'border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
-            }`}
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>History</span>
-          </button>
+            <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
+              <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
+                {(['kg', 'lb'] as WeightUnit[]).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => handleUnitToggle(u)}
+                    className={`px-2.5 h-7 rounded-full transition ${
+                      unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              if (!editing && !requireAuth('Sign in with your email to edit and save your workout plan.')) {
-                return;
-              }
-              setEditing((v) => !v);
-            }}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
-              editing
-                ? 'border-[var(--border-glow)] bg-[var(--accent)] text-white'
-                : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
-            }`}
-          >
-            <Pencil className="w-3.5 h-3.5" />
-            <span>{editing ? 'Done' : 'Edit day'}</span>
-          </button>
-        </div>
-      </div>
-
-      {saveError && (
-        <div className="mb-4 px-3.5 py-2.5 rounded-xl border border-[var(--bad)]/40 bg-[var(--bad-soft)] text-xs text-[var(--bad)]">
-          {saveError}
-        </div>
-      )}
-
-      {showAllHistory && (
-        <div className="mb-5 p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Recent workouts
-            </span>
-            <button
-              type="button"
-              onClick={() => setShowAllHistory(false)}
-              className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
-            >
-              Close
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (userId && onOpenProfile) onOpenProfile();
+                  else openAuth(null);
+                }}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
+              >
+                {userId ? (
+                  <>
+                    <span className={`w-1.5 h-1.5 rounded-full ${syncing ? 'bg-[var(--support)] animate-pulse' : 'bg-[var(--good)]'}`} />
+                    <Cloud className="w-3.5 h-3.5" />
+                    <span>{syncing ? 'Syncing…' : 'Synced'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <span>Sign in</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
-          {recentDates.length === 0 ? (
-            <p className="text-sm text-[var(--text-muted)]">No workouts logged yet.</p>
-          ) : (
-            <div className="space-y-2.5 max-h-64 overflow-y-auto pr-1">
-              {recentDates.map(([date, entries]) => (
+        </aside>
+
+        {/* RIGHT MAIN COLUMN: Day heading + Pills + Exercise Logger */}
+        <div className="min-w-0">
+          {/* Mobile-only compact toolbar */}
+          <div className="flex lg:hidden flex-wrap items-center justify-between gap-2 mb-4">
+            <div className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] p-1">
+              <button
+                type="button"
+                onClick={() => handleDateShift(-1)}
+                aria-label="Previous day"
+                className="w-8 h-8 rounded-full grid place-items-center text-[var(--text-secondary)]"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setMobileCalOpen((v) => !v)}
+                className="px-2 text-xs font-semibold min-w-[92px] text-center"
+              >
+                {hydrated ? formatReadableDate(selectedDate) : 'Today'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDateShift(1)}
+                aria-label="Next day"
+                className="w-8 h-8 rounded-full grid place-items-center text-[var(--text-secondary)]"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setMobileCalOpen((v) => !v)}
+                aria-label="Toggle calendar"
+                className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-full border text-xs font-medium ${
+                  mobileCalOpen
+                    ? 'border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)]'
+                }`}
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>Calendar</span>
+              </button>
+
+              <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium">
+                {(['kg', 'lb'] as WeightUnit[]).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => handleUnitToggle(u)}
+                    className={`px-2 h-8 rounded-full transition ${
+                      unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Mobile collapsible calendar */}
+          {mobileCalOpen && (
+            <div className="lg:hidden mb-4">
+              <WorkoutCalendar
+                selectedDate={selectedDate}
+                logs={logs}
+                plan={plan}
+                onSelectDate={handleSelectDate}
+              />
+            </div>
+          )}
+
+          {/* Day Heading + Quick Date Arrows + Actions */}
+          <div className="flex flex-wrap items-start justify-between gap-3 mb-4 pb-3 border-b border-[var(--border)]">
+            <div className="min-w-0">
+              {editing ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-xl font-bold">{dayMeta.label} —</span>
+                  <input
+                    type="text"
+                    value={dayPlan.focus}
+                    onChange={(e) => handleFocusChange(e.target.value)}
+                    aria-label="Day focus"
+                    className="h-9 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm font-medium text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+              ) : (
+                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
+                  {dayMeta.label}{' '}
+                  <span className="text-[var(--accent)]">{dayPlan.focus}</span>
+                </h1>
+              )}
+              <div className="mt-1 flex items-center gap-2 text-xs font-mono-ui text-[var(--text-muted)]">
                 <button
-                  key={date}
                   type="button"
-                  onClick={() => {
-                    setSelectedDate(date);
-                    setActiveDay(getDayKeyForDate(date));
-                    setShowAllHistory(false);
-                  }}
-                  className="w-full text-left p-3 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] transition"
+                  onClick={() => handleDateShift(-1)}
+                  aria-label="Previous day"
+                  className="hidden lg:inline-grid w-5 h-5 rounded place-items-center hover:text-[var(--text)]"
                 >
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-xs font-semibold text-[var(--text)]">
-                      {formatReadableDate(date)} ({date})
-                    </span>
-                    <span className="font-mono-ui text-[11px] text-[var(--accent-text)]">
-                      {entries.length} logged
-                    </span>
-                  </div>
-                  <p className="text-xs text-[var(--text-secondary)] truncate">
-                    {entries.map((e) => `${e.exercise_name} (${e.weight}${e.unit})`).join(' · ')}
-                  </p>
+                  <ChevronLeft className="w-3.5 h-3.5" />
                 </button>
-              ))}
+                <span>
+                  {hydrated ? formatReadableDate(selectedDate) : 'Today'} · {selectedDate}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDateShift(1)}
+                  aria-label="Next day"
+                  className="hidden lg:inline-grid w-5 h-5 rounded place-items-center hover:text-[var(--text)]"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowAllHistory((v) => !v)}
+                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
+                  showAllHistory
+                    ? 'border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                    : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
+                }`}
+              >
+                <History className="w-3.5 h-3.5" />
+                <span>History</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (!editing && !requireAuth('Sign in with your email to edit and save your workout plan.')) {
+                    return;
+                  }
+                  setEditing((v) => !v);
+                }}
+                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
+                  editing
+                    ? 'border-[var(--border-glow)] bg-[var(--accent)] text-white'
+                    : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
+                }`}
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>{editing ? 'Done' : 'Edit day'}</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Weekday pills */}
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 mb-4">
+            {DAYS_META.map((d) => {
+              const isActive = d.key === activeDay;
+              return (
+                <button
+                  key={d.key}
+                  type="button"
+                  onClick={() => setActiveDay(d.key)}
+                  className={`relative h-8 px-3.5 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    isActive
+                      ? 'text-[var(--bg)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text)] bg-[var(--surface)] border border-[var(--border)]'
+                  }`}
+                >
+                  {isActive && (
+                    <motion.span
+                      layoutId="activeDayPill"
+                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                      className="absolute inset-0 rounded-full bg-[var(--text)]"
+                    />
+                  )}
+                  <span className="relative z-10">{d.short}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {saveError && (
+            <div className="mb-4 px-3.5 py-2.5 rounded-xl border border-[var(--bad)]/40 bg-[var(--bad-soft)] text-xs text-[var(--bad)]">
+              {saveError}
+            </div>
+          )}
+
+          {showAllHistory && (
+            <div className="mb-4 p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-ui text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Recent workouts
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowAllHistory(false)}
+                  className="text-xs text-[var(--text-muted)] hover:text-[var(--text)]"
+                >
+                  Close
+                </button>
+              </div>
+              {recentDates.length === 0 ? (
+                <p className="text-sm text-[var(--text-muted)]">No workouts logged yet.</p>
+              ) : (
+                <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                  {recentDates.map(([date, entries]) => (
+                    <button
+                      key={date}
+                      type="button"
+                      onClick={() => {
+                        handleSelectDate(date);
+                        setShowAllHistory(false);
+                      }}
+                      className="w-full text-left p-3 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] hover:border-[var(--border-strong)] transition"
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="text-xs font-semibold text-[var(--text)]">
+                          {formatReadableDate(date)} ({date})
+                        </span>
+                        <span className="font-mono-ui text-[11px] text-[var(--accent-text)]">
+                          {entries.length} logged
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-secondary)] truncate">
+                        {entries.map((e) => `${e.exercise_name} (${e.weight}${e.unit})`).join(' · ')}
+                      </p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Exercise Rows */}
+          {dayPlan.items.length === 0 && !editing ? (
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
+              <p className="text-base font-medium mb-2">Rest day</p>
+              <p className="text-sm text-[var(--text-secondary)] mb-4">
+                Tap Edit day to add exercises for {dayMeta.label}.
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  if (!requireAuth('Sign in with your email to edit and save your workout plan.')) return;
+                  setEditing(true);
+                }}
+                className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add exercise</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {dayPlan.items.map((item, idx) => {
+                const savedToday = getTodayLog(item.id, selectedDate);
+                const prevLog = getPreviousLog(item.id, selectedDate);
+                const draft = getDraft(item);
+                const isDirty = Boolean(drafts[item.id]);
+                const isSaved = Boolean(savedToday) && !isDirty;
+                const historyOpen = Boolean(expandedHistory[item.id]);
+                const linkedExercise = findExerciseByPlanned(item);
+
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-3.5 transition"
+                  >
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                      <div className="flex items-center gap-3 flex-1 min-w-0">
+                        {item.clipId ? (
+                          <button
+                            type="button"
+                            onClick={() => linkedExercise && onOpenExercise(linkedExercise)}
+                            aria-label={`Open 3D guide for ${item.name}`}
+                            className="w-14 h-11 rounded-lg overflow-hidden stage-surface border border-[var(--border)] shrink-0 hover:border-[var(--border-glow)] transition"
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={getThumbnailUrl(item.clipId, 'male')}
+                              alt={item.name}
+                              className="w-full h-full object-contain"
+                              loading="lazy"
+                            />
+                          </button>
+                        ) : (
+                          <div className="w-14 h-11 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] grid place-items-center text-[10px] font-mono-ui text-[var(--text-muted)] shrink-0">
+                            CUSTOM
+                          </div>
+                        )}
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => linkedExercise && onOpenExercise(linkedExercise)}
+                              className={`text-sm font-semibold truncate text-left ${
+                                linkedExercise ? 'hover:text-[var(--accent-text)]' : ''
+                              }`}
+                            >
+                              {item.name}
+                            </button>
+                            <span className="hidden xl:inline px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--accent-soft)] text-[var(--accent-text)] shrink-0">
+                              {item.label}
+                            </span>
+                          </div>
+                          <div className="text-[11px] text-[var(--text-muted)] font-mono-ui mt-0.5">
+                            {savedToday
+                              ? `Saved: ${savedToday.weight} ${savedToday.unit} · ${savedToday.sets}×${savedToday.reps}`
+                              : prevLog
+                                ? `Last: ${prevLog.weight} ${prevLog.unit} · ${prevLog.sets}×${prevLog.reps}`
+                                : 'Not logged yet'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {editing ? (
+                        <div className="flex items-center gap-1.5 self-end sm:self-center">
+                          <button
+                            type="button"
+                            onClick={() => handleMoveItem(idx, -1)}
+                            disabled={idx === 0}
+                            aria-label="Move up"
+                            className="w-8 h-8 rounded-lg border border-[var(--border)] grid place-items-center text-[var(--text-secondary)] disabled:opacity-30"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleMoveItem(idx, 1)}
+                            disabled={idx === dayPlan.items.length - 1}
+                            aria-label="Move down"
+                            className="w-8 h-8 rounded-lg border border-[var(--border)] grid place-items-center text-[var(--text-secondary)] disabled:opacity-30"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.id)}
+                            aria-label={`Remove ${item.name}`}
+                            className="w-8 h-8 rounded-lg border border-[var(--border)] grid place-items-center text-[var(--bad)] hover:bg-[var(--bad-soft)]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="flex items-end gap-2">
+                          <label className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
+                              {unit}
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="decimal"
+                              min={0}
+                              step="any"
+                              value={draft.weight}
+                              placeholder="0"
+                              onChange={(e) => updateDraft(item.id, 'weight', e.target.value, draft)}
+                              aria-label={`${item.name} weight`}
+                              className="no-spin w-[66px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+
+                          <label className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
+                              Sets
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              value={draft.sets}
+                              onChange={(e) => updateDraft(item.id, 'sets', e.target.value, draft)}
+                              aria-label={`${item.name} sets`}
+                              className="no-spin w-[50px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+
+                          <label className="flex flex-col gap-0.5">
+                            <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
+                              Reps
+                            </span>
+                            <input
+                              type="number"
+                              inputMode="numeric"
+                              min={1}
+                              value={draft.reps}
+                              onChange={(e) => updateDraft(item.id, 'reps', e.target.value, draft)}
+                              aria-label={`${item.name} reps`}
+                              className="no-spin w-[50px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                            />
+                          </label>
+
+                          <button
+                            type="button"
+                            onClick={() => handleSaveRow(item)}
+                            aria-label={`Save ${item.name}`}
+                            className={`h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
+                              isSaved
+                                ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
+                                : 'bg-[var(--accent)] text-white hover:opacity-90'
+                            }`}
+                          >
+                            {isSaved ? <Check className="w-4 h-4" /> : 'Save'}
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setExpandedHistory((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                            }
+                            aria-label={`History for ${item.name}`}
+                            className={`w-9 h-9 rounded-xl border grid place-items-center shrink-0 transition ${
+                              historyOpen
+                                ? 'border-[var(--border-glow)] text-[var(--accent-text)] bg-[var(--accent-soft)]'
+                                : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                            }`}
+                          >
+                            <History className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {historyOpen && !editing && (
+                      <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-1.5">
+                        {getExerciseHistory(logs, item.id).length === 0 ? (
+                          <p className="text-xs text-[var(--text-muted)]">No saved history yet.</p>
+                        ) : (
+                          getExerciseHistory(logs, item.id).map((h) => (
+                            <div
+                              key={`${h.log_date}-${h.exercise_key}`}
+                              className="flex items-center justify-between text-xs font-mono-ui text-[var(--text-secondary)]"
+                            >
+                              <span>{h.log_date}</span>
+                              <div className="flex items-center gap-3">
+                                <span className="text-[var(--text)]">
+                                  {h.weight} {h.unit} · {h.sets}×{h.reps}
+                                </span>
+                                {h.log_date === selectedDate && (
+                                  <button
+                                    type="button"
+                                    onClick={() => deleteLog(selectedDate, item.id)}
+                                    className="text-[var(--bad)] hover:underline text-[11px]"
+                                  >
+                                    Remove
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
+          {editing && (
+            <div className="mt-5 p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] space-y-3">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <select
+                  value={pickId}
+                  onChange={(e) => setPickId(e.target.value)}
+                  aria-label="Choose exercise"
+                  className="flex-1 h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                >
+                  {ALL_TRACKABLE_EXERCISES.map((ex) => (
+                    <option key={ex.id} value={ex.id}>
+                      {ex.name} ({ex.area})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddLibraryExercise}
+                  className="h-10 px-4 rounded-xl bg-[var(--text)] text-[var(--bg)] text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  value={customName}
+                  onChange={(e) => setCustomName(e.target.value)}
+                  placeholder="Or type a custom exercise (e.g. Wrist curl)"
+                  onKeyDown={(e) => e.key === 'Enter' && handleAddCustomExercise()}
+                  className="flex-1 h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomExercise}
+                  className="h-10 px-4 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] shrink-0"
+                >
+                  Add custom
+                </button>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => savePlan(buildDefaultPlan(), unit)}
+                  className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent-text)]"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Reset week to default split</span>
+                </button>
+              </div>
             </div>
           )}
         </div>
-      )}
-
-      {dayPlan.items.length === 0 && !editing ? (
-        <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
-          <p className="text-base font-medium mb-2">Rest day</p>
-          <p className="text-sm text-[var(--text-secondary)] mb-4">
-            Tap Edit day to add exercises for {dayMeta.label}.
-          </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (!requireAuth('Sign in with your email to edit and save your workout plan.')) return;
-              setEditing(true);
-            }}
-            className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>Add exercise</span>
-          </button>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {dayPlan.items.map((item, idx) => {
-            const savedToday = getTodayLog(item.id, selectedDate);
-            const prevLog = getPreviousLog(item.id, selectedDate);
-            const draft = getDraft(item);
-            const isDirty = Boolean(drafts[item.id]);
-            const isSaved = Boolean(savedToday) && !isDirty;
-            const historyOpen = Boolean(expandedHistory[item.id]);
-            const linkedExercise = findExerciseByPlanned(item);
-
-            return (
-              <div
-                key={item.id}
-                className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-3.5 transition"
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <div className="flex items-center gap-3 flex-1 min-w-0">
-                    {item.clipId ? (
-                      <button
-                        type="button"
-                        onClick={() => linkedExercise && onOpenExercise(linkedExercise)}
-                        aria-label={`Open 3D guide for ${item.name}`}
-                        className="w-14 h-11 rounded-lg overflow-hidden stage-surface border border-[var(--border)] shrink-0 hover:border-[var(--border-glow)] transition"
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={getThumbnailUrl(item.clipId, 'male')}
-                          alt={item.name}
-                          className="w-full h-full object-contain"
-                          loading="lazy"
-                        />
-                      </button>
-                    ) : (
-                      <div className="w-14 h-11 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] grid place-items-center text-[10px] font-mono-ui text-[var(--text-muted)] shrink-0">
-                        CUSTOM
-                      </div>
-                    )}
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => linkedExercise && onOpenExercise(linkedExercise)}
-                          className={`text-sm font-semibold truncate text-left ${
-                            linkedExercise ? 'hover:text-[var(--accent-text)]' : ''
-                          }`}
-                        >
-                          {item.name}
-                        </button>
-                        <span className="hidden md:inline px-2 py-0.5 rounded-full text-[10px] font-medium bg-[var(--accent-soft)] text-[var(--accent-text)] shrink-0">
-                          {item.label}
-                        </span>
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] font-mono-ui mt-0.5">
-                        {savedToday
-                          ? `Saved: ${savedToday.weight} ${savedToday.unit} · ${savedToday.sets}×${savedToday.reps}`
-                          : prevLog
-                            ? `Last: ${prevLog.weight} ${prevLog.unit} · ${prevLog.sets}×${prevLog.reps}`
-                            : 'Not logged yet'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {editing ? (
-                    <div className="flex items-center gap-1.5 self-end sm:self-center">
-                      <button
-                        type="button"
-                        onClick={() => handleMoveItem(idx, -1)}
-                        disabled={idx === 0}
-                        aria-label="Move up"
-                        className="w-8 h-8 rounded-lg border border-[var(--border)] grid place-items-center text-[var(--text-secondary)] disabled:opacity-30"
-                      >
-                        <ArrowUp className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleMoveItem(idx, 1)}
-                        disabled={idx === dayPlan.items.length - 1}
-                        aria-label="Move down"
-                        className="w-8 h-8 rounded-lg border border-[var(--border)] grid place-items-center text-[var(--text-secondary)] disabled:opacity-30"
-                      >
-                        <ArrowDown className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveItem(item.id)}
-                        aria-label={`Remove ${item.name}`}
-                        className="w-8 h-8 rounded-lg border border-[var(--border)] grid place-items-center text-[var(--bad)] hover:bg-[var(--bad-soft)]"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <div className="flex items-end gap-2">
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                          {unit}
-                        </span>
-                        <input
-                          type="number"
-                          inputMode="decimal"
-                          min={0}
-                          step="any"
-                          value={draft.weight}
-                          placeholder="0"
-                          onChange={(e) => updateDraft(item.id, 'weight', e.target.value, draft)}
-                          aria-label={`${item.name} weight`}
-                          className="no-spin w-[70px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                        />
-                      </label>
-
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                          Sets
-                        </span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          value={draft.sets}
-                          onChange={(e) => updateDraft(item.id, 'sets', e.target.value, draft)}
-                          aria-label={`${item.name} sets`}
-                          className="no-spin w-[54px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                        />
-                      </label>
-
-                      <label className="flex flex-col gap-0.5">
-                        <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                          Reps
-                        </span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          min={1}
-                          value={draft.reps}
-                          onChange={(e) => updateDraft(item.id, 'reps', e.target.value, draft)}
-                          aria-label={`${item.name} reps`}
-                          className="no-spin w-[54px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                        />
-                      </label>
-
-                      <button
-                        type="button"
-                        onClick={() => handleSaveRow(item)}
-                        aria-label={`Save ${item.name}`}
-                        className={`h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
-                          isSaved
-                            ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
-                            : 'bg-[var(--accent)] text-white hover:opacity-90'
-                        }`}
-                      >
-                        {isSaved ? <Check className="w-4 h-4" /> : 'Save'}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedHistory((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                        }
-                        aria-label={`History for ${item.name}`}
-                        className={`w-9 h-9 rounded-xl border grid place-items-center shrink-0 transition ${
-                          historyOpen
-                            ? 'border-[var(--border-glow)] text-[var(--accent-text)] bg-[var(--accent-soft)]'
-                            : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                        }`}
-                      >
-                        <History className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {historyOpen && !editing && (
-                  <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-1.5">
-                    {getExerciseHistory(logs, item.id).length === 0 ? (
-                      <p className="text-xs text-[var(--text-muted)]">No saved history yet.</p>
-                    ) : (
-                      getExerciseHistory(logs, item.id).map((h) => (
-                        <div
-                          key={`${h.log_date}-${h.exercise_key}`}
-                          className="flex items-center justify-between text-xs font-mono-ui text-[var(--text-secondary)]"
-                        >
-                          <span>{h.log_date}</span>
-                          <div className="flex items-center gap-3">
-                            <span className="text-[var(--text)]">
-                              {h.weight} {h.unit} · {h.sets}×{h.reps}
-                            </span>
-                            {h.log_date === selectedDate && (
-                              <button
-                                type="button"
-                                onClick={() => deleteLog(selectedDate, item.id)}
-                                className="text-[var(--bad)] hover:underline text-[11px]"
-                              >
-                                Remove
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {editing && (
-        <div className="mt-5 p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] space-y-3">
-          <div className="flex flex-col sm:flex-row gap-2">
-            <select
-              value={pickId}
-              onChange={(e) => setPickId(e.target.value)}
-              aria-label="Choose exercise"
-              className="flex-1 h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-            >
-              {ALL_TRACKABLE_EXERCISES.map((ex) => (
-                <option key={ex.id} value={ex.id}>
-                  {ex.name} ({ex.area})
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={handleAddLibraryExercise}
-              className="h-10 px-4 rounded-xl bg-[var(--text)] text-[var(--bg)] text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add</span>
-            </button>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2">
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Or type a custom exercise (e.g. Wrist curl)"
-              onKeyDown={(e) => e.key === 'Enter' && handleAddCustomExercise()}
-              className="flex-1 h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-            />
-            <button
-              type="button"
-              onClick={handleAddCustomExercise}
-              className="h-10 px-4 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] shrink-0"
-            >
-              Add custom
-            </button>
-          </div>
-
-          <div className="pt-2 flex justify-end">
-            <button
-              type="button"
-              onClick={() => savePlan(buildDefaultPlan(), unit)}
-              className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent-text)]"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset week to default split</span>
-            </button>
-          </div>
-        </div>
-      )}
+      </div>
     </section>
   );
 }
