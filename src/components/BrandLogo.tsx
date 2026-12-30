@@ -6,36 +6,30 @@ export default function BrandLogo({ className = 'w-8 h-8' }: BrandLogoProps) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
-      viewBox="0 0 36 36"
+      viewBox="0 0 40 40"
       fill="none"
       aria-hidden="true"
       className={className}
     >
       <defs>
-        <linearGradient id="eg-logo-grad" x1="4" y1="4" x2="32" y2="32" gradientUnits="userSpaceOnUse">
+        <linearGradient id="eg-gate-grad" x1="4" y1="6" x2="36" y2="34" gradientUnits="userSpaceOnUse">
           <stop offset="0%" stopColor="#ff4d3d" />
           <stop offset="100%" stopColor="#f5a623" />
         </linearGradient>
       </defs>
-      {/* Regular 8-sided outer gate frame */}
-      <polygon
-        points="12,3.5 24,3.5 32.5,12 32.5,24 24,32.5 12,32.5 3.5,24 3.5,12"
-        stroke="url(#eg-logo-grad)"
-        strokeWidth="2.4"
-        strokeLinejoin="round"
-        fill="var(--surface-subtle)"
+      {/* Top curved Shinobi Gate beam */}
+      <path
+        d="M5 10.5C13 13 27 13 35 10.5"
+        stroke="url(#eg-gate-grad)"
+        strokeWidth="3.6"
+        strokeLinecap="round"
       />
-      {/* Inner gate ring */}
-      <polygon
-        points="14.2,8.8 21.8,8.8 27.2,14.2 27.2,21.8 21.8,27.2 14.2,27.2 8.8,21.8 8.8,14.2"
-        stroke="currentColor"
-        strokeOpacity="0.24"
-        strokeWidth="1.2"
-        strokeLinejoin="round"
-      />
-      {/* Stylized Eight core */}
-      <circle cx="18" cy="14.5" r="2.7" stroke="currentColor" strokeWidth="2.1" />
-      <circle cx="18" cy="21.5" r="3.1" fill="url(#eg-logo-grad)" />
+      {/* Inner tie beam */}
+      <path d="M8.5 18H31.5" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+      {/* Twin gate pillars */}
+      <path d="M12 13.5V33M28 13.5V33" stroke="currentColor" strokeWidth="3" strokeLinecap="round" />
+      {/* Glowing EightGates core */}
+      <circle cx="20" cy="25.5" r="3.4" fill="url(#eg-gate-grad)" />
     </svg>
   );
 }
