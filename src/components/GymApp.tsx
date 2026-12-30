@@ -6,10 +6,9 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { motion } from 'motion/react';
 import { Sun, Moon, ArrowDown, ChevronDown, User } from 'lucide-react';
-import { EXERCISES, GROUPS, WARMUPS, type ExerciseItem } from '@/data/exercises';
+import { BASE_PATH, EXERCISES, GROUPS, WARMUPS, type ExerciseItem } from '@/data/exercises';
 import { ALL_TRACKABLE_EXERCISES } from '@/data/defaultSplit';
 import { prefetchClip } from '@/lib/thumbnails';
-import Hero3DStage from '@/components/Hero3DStage';
 import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
 import BrandLogo from '@/components/BrandLogo';
@@ -156,14 +155,6 @@ export default function GymApp() {
     const idx = modalList.findIndex((e) => e.id === modalItem.id);
     return idx >= 0 ? idx : 0;
   }, [modalItem, modalList]);
-
-  const openByClipId = useCallback((clipId: string) => {
-    const found =
-      EXERCISES.find((e) => e.clipId === clipId || e.variants?.some((v) => v.clipId === clipId)) ||
-      Object.values(WARMUPS).find((w) => w.clipId === clipId) ||
-      EXERCISES[0];
-    setModalItem(found);
-  }, []);
 
   const stepModal = useCallback(
     (delta: number) => {
@@ -348,11 +339,24 @@ export default function GymApp() {
             </div>
 
             <div className="hero-anim">
-              <Hero3DStage
-                theme={theme}
-                pausedByModal={Boolean(modalItem)}
-                onOpenExercise={openByClipId}
-              />
+              <div className="relative h-[340px] sm:h-[410px] rounded-3xl border border-[var(--border-strong)] bg-[#08090c] overflow-hidden shadow-2xl">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
+                  alt="Eight glowing red-amber energy gates down the spine"
+                  fetchPriority="high"
+                  className="w-full h-full object-cover object-center"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#08090c]/80 via-transparent to-transparent" />
+                <div className="absolute bottom-4 left-5 right-5 flex items-center justify-between text-xs">
+                  <span className="font-mono-ui uppercase tracking-widest text-neutral-200">
+                    Eight Inner Gates
+                  </span>
+                  <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 font-mono-ui text-[10.5px] text-[#ff8275]">
+                    25+ 3D Exercises
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
         </section>
