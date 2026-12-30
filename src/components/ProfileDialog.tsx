@@ -1,0 +1,202 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import { X, LogOut, Calendar, Dumbbell, CheckCircle2 } from 'lucide-react';
+import { DAYS_META, formatReadableDate, type WeightUnit, type WorkoutLog } from '@/data/defaultSplit';
+import { getSupabase } from '@/lib/supabase';
+import type { TrackerController } from '@/hooks/useTracker';
+
+interface ProfileDialogProps {
+  open: boolean;
+  tracker: TrackerController;
+  onClose: () => void;
+  onOpenTracker: () => void;
+}
+
+export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }: ProfileDialogProps) {
+  const { userEmail, logs, plan, unit, syncing, savePlan, handleSignedOut } = tracker;
+  const [busy, setBusy] = useState(false);
+
+  const initial = (userEmail?.trim()[0] ?? 'U').toUpperCase();
+
+  const stats = useMemo(() => {
+    const byDate = new Map<string, WorkoutLog[]>();
+    for (const l of logs) {
+      const list = byDate.get(l.log_date) ?? [];
+      list.push(l);
+      byDate.set(l.log_date, list);
+    }
+    const recent = Array.from(byDate.entries())
+      .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+      .slice(0, 3);
+    const activeDays = DAYS_META.filter((d) => plan[d.key].items.length > 0).length;
+
+    return {
+      workouts: byDate.size,
+      entries: logs.length,
+      activeDays,
+      recent,
+    };
+  }, [logs, plan]);
+
+  const handleUnitChange = (nextUnit: WeightUnit) => {
+    if (nextUnit === unit) return;
+    savePlan(plan, nextUnit);
+  };
+
+  const handleSignOut = async () => {
+    const supabase = getSupabase();
+    if (!supabase) return;
+    setBusy(true);
+    await supabase.auth.signOut();
+    setBusy(false);
+    handleSignedOut();
+    onClose();
+  };
+
+  return (
+    <AnimatePresence>
+      {open && userEmail && (
+        <motion.div
+          key="profile-backdrop"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.16 }}
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+          }}
+        >
+          <motion.div
+            key="profile-card"
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 8, scale: 0.98 }}
+            transition={{ type: 'spring', damping: 28, stiffness: 320 }}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="profile-dialog-title"
+            className="w-full max-w-sm rounded-2xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-5 shadow-2xl space-y-5"
+          >
+            {/* Header */}
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-11 h-11 rounded-full bg-[var(--accent-soft)] border border-[var(--border-glow)] grid place-items-center font-display text-lg font-bold text-[var(--accent-text)] shrink-0">
+                  {initial}
+                </div>
+                <div className="min-w-0">
+                  <h2 id="profile-dialog-title" className="font-display text-base font-bold leading-tight">
+                    Your Profile
+                  </h2>
+                  <p className="text-xs text-[var(--text-secondary)] truncate">{userEmail}</p>
+                  <div className="mt-1 inline-flex items-center gap-1.5 text-[10.5px] font-mono-ui text-[var(--good)]">
+                    <span className={`w-1.5 h-1.5 rounded-full ${syncing ? 'bg-[var(--support)] animate-pulse' : 'bg-[var(--good)]'}`} />
+                    <span>{syncing ? 'Syncing…' : 'Cloud synced'}</span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Close"
+                className="w-8 h-8 rounded-full grid place-items-center border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text)] shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Compact Stats */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-center">
+                <Calendar className="w-3.5 h-3.5 mx-auto mb-1 text-[var(--accent-text)]" />
+                <div className="font-display text-lg font-bold leading-none">{stats.workouts}</div>
+                <div className="text-[10px] font-mono-ui text-[var(--text-muted)] mt-1">Days</div>
+              </div>
+              <div className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-center">
+                <Dumbbell className="w-3.5 h-3.5 mx-auto mb-1 text-[var(--accent-text)]" />
+                <div className="font-display text-lg font-bold leading-none">{stats.entries}</div>
+                <div className="text-[10px] font-mono-ui text-[var(--text-muted)] mt-1">Logs</div>
+              </div>
+              <div className="p-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-center">
+                <CheckCircle2 className="w-3.5 h-3.5 mx-auto mb-1 text-[var(--good)]" />
+                <div className="font-display text-lg font-bold leading-none">{stats.activeDays}/7</div>
+                <div className="text-[10px] font-mono-ui text-[var(--text-muted)] mt-1">Split</div>
+              </div>
+            </div>
+
+            {/* Weight unit setting */}
+            <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+              <span className="text-xs font-medium text-[var(--text-secondary)]">Weight unit</span>
+              <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
+                {(['kg', 'lb'] as WeightUnit[]).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    onClick={() => handleUnitChange(u)}
+                    className={`px-3 h-7 rounded-full transition ${
+                      unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Recent activity */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Recent activity
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenTracker();
+                  }}
+                  className="text-[11px] font-medium text-[var(--accent-text)] hover:underline"
+                >
+                  Open tracker
+                </button>
+              </div>
+              {stats.recent.length === 0 ? (
+                <p className="text-xs text-[var(--text-muted)] px-1">No workouts logged yet.</p>
+              ) : (
+                <div className="space-y-1.5">
+                  {stats.recent.map(([date, entries]) => (
+                    <div
+                      key={date}
+                      className="flex items-center justify-between px-3 py-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] text-xs"
+                    >
+                      <span className="font-medium text-[var(--text)]">
+                        {formatReadableDate(date)}
+                      </span>
+                      <span className="font-mono-ui text-[11px] text-[var(--text-secondary)]">
+                        {entries.length} {entries.length === 1 ? 'exercise' : 'exercises'}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Sign out */}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleSignOut}
+              className="w-full h-10 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm font-medium text-[var(--text)] flex items-center justify-center gap-2 hover:border-[var(--accent)] transition"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>Sign out</span>
+            </button>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

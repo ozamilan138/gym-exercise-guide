@@ -5,7 +5,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { motion } from 'motion/react';
-import { Sun, Moon, ArrowDown, ChevronDown } from 'lucide-react';
+import { Sun, Moon, ArrowDown, ChevronDown, User } from 'lucide-react';
 import { EXERCISES, GROUPS, WARMUPS, type ExerciseItem } from '@/data/exercises';
 import { ALL_TRACKABLE_EXERCISES } from '@/data/defaultSplit';
 import { prefetchClip } from '@/lib/thumbnails';
@@ -15,6 +15,7 @@ import ExerciseModal from '@/components/ExerciseModal';
 import BrandLogo from '@/components/BrandLogo';
 import WorkoutTracker from '@/components/WorkoutTracker';
 import AuthDialog from '@/components/AuthDialog';
+import ProfileDialog from '@/components/ProfileDialog';
 import { useTracker } from '@/hooks/useTracker';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -25,7 +26,13 @@ export default function GymApp() {
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [hiddenWarmups, setHiddenWarmups] = useState<Record<string, boolean>>({});
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
   const tracker = useTracker();
+
+  const handleAccountClick = () => {
+    if (tracker.userId) setProfileOpen(true);
+    else tracker.openAuth(null);
+  };
 
   const progressRef = useRef<HTMLDivElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -247,6 +254,24 @@ export default function GymApp() {
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
+
+              <button
+                type="button"
+                onClick={handleAccountClick}
+                aria-label={tracker.userEmail ? 'Open profile' : 'Sign in'}
+                title={tracker.userEmail ?? 'Sign in'}
+                className={`w-9 h-9 rounded-full grid place-items-center border transition shrink-0 ${
+                  tracker.userEmail
+                    ? 'border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-display text-sm font-bold'
+                    : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
+                }`}
+              >
+                {tracker.userEmail ? (
+                  tracker.userEmail.trim()[0].toUpperCase()
+                ) : (
+                  <User className="w-4 h-4" />
+                )}
+              </button>
             </div>
           </div>
 
@@ -293,7 +318,11 @@ export default function GymApp() {
         </header>
 
         {view === 'tracker' ? (
-          <WorkoutTracker tracker={tracker} onOpenExercise={(item) => setModalItem(item)} />
+          <WorkoutTracker
+            tracker={tracker}
+            onOpenExercise={(item) => setModalItem(item)}
+            onOpenProfile={() => setProfileOpen(true)}
+          />
         ) : (
         <>
         {/* Simplified Product-First Hero */}
@@ -447,6 +476,16 @@ export default function GymApp() {
         reason={tracker.authReason}
         onClose={tracker.closeAuth}
         onSignedOut={tracker.handleSignedOut}
+      />
+
+      <ProfileDialog
+        open={profileOpen}
+        tracker={tracker}
+        onClose={() => setProfileOpen(false)}
+        onOpenTracker={() => {
+          setView('tracker');
+          window.scrollTo({ top: 0 });
+        }}
       />
     </div>
   );

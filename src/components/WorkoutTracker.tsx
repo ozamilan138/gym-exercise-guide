@@ -39,6 +39,7 @@ import type { TrackerController } from '@/hooks/useTracker';
 interface WorkoutTrackerProps {
   tracker: TrackerController;
   onOpenExercise: (exercise: ExerciseItem) => void;
+  onOpenProfile?: () => void;
 }
 
 interface RowDraft {
@@ -47,7 +48,7 @@ interface RowDraft {
   reps: string;
 }
 
-export default function WorkoutTracker({ tracker, onOpenExercise }: WorkoutTrackerProps) {
+export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile }: WorkoutTrackerProps) {
   const {
     userId,
     plan,
@@ -276,7 +277,10 @@ export default function WorkoutTracker({ tracker, onOpenExercise }: WorkoutTrack
 
           <button
             type="button"
-            onClick={() => openAuth(null)}
+            onClick={() => {
+              if (userId && onOpenProfile) onOpenProfile();
+              else openAuth(null);
+            }}
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
           >
             {userId ? (
