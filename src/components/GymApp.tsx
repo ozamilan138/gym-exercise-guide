@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
+import { motion } from 'motion/react';
 import { Sun, Moon, Play, Pause, ArrowDown, Box, ChevronDown } from 'lucide-react';
 import type { Sex } from '@/lib/player';
 import { EXERCISES, GROUPS, NOTES, WARMUPS, type ExerciseItem } from '@/data/exercises';
+import { prefetchClip } from '@/lib/thumbnails';
 import Hero3DStage from '@/components/Hero3DStage';
 import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
@@ -24,12 +27,54 @@ export default function GymApp() {
   const progressRef = useRef<HTMLDivElement | null>(null);
   const orb1Ref = useRef<HTMLDivElement | null>(null);
   const orb2Ref = useRef<HTMLDivElement | null>(null);
+  const lenisRef = useRef<Lenis | null>(null);
 
   // Sync saved theme on mount (default dark)
   useEffect(() => {
     const saved = document.documentElement.getAttribute('data-theme');
     setTheme(saved === 'light' ? 'light' : 'dark');
   }, []);
+
+  // Lenis smooth inertial scrolling (from my-portfolio stack), synced to GSAP ScrollTrigger!
+  useEffect(() => {
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
+    const lenis = new Lenis({
+      duration: 1.05,
+      easing: (t) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
+      smoothWheel: true,
+    });
+    lenisRef.current = lenis;
+    lenis.on('scroll', ScrollTrigger.update);
+
+    const raf = (time: number) => lenis.raf(time * 1000);
+    gsap.ticker.add(raf);
+    gsap.ticker.lagSmoothing(0);
+
+    return () => {
+      gsap.ticker.remove(raf);
+      lenis.destroy();
+      lenisRef.current = null;
+    };
+  }, []);
+
+  // Pause Lenis background scroll while modal is open
+  useEffect(() => {
+    if (!lenisRef.current) return;
+    if (modalItem) lenisRef.current.stop();
+    else lenisRef.current.start();
+  }, [modalItem]);
+
+  // Quietly warm the first few popular exercises during idle time so first modal click is instant
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      prefetchClip('dumbbell-seated-overhead-tricep-extension', sex);
+      prefetchClip('cable-bar-pushdown', sex);
+      prefetchClip('cable-rope-pushdown', sex);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [sex]);
 
   const toggleTheme = () => {
     const next = theme === 'dark' ? 'light' : 'dark';
@@ -232,47 +277,48 @@ export default function GymApp() {
             </div>
           </div>
 
-          {/* Filter Pills */}
+          {/* Filter Pills with Motion sliding active indicator */}
           <nav className="max-w-[1220px] mx-auto px-3 sm:px-6 pb-2.5" aria-label="Muscle group filter">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              <button
-                type="button"
-                onClick={() => setActiveGroup('all')}
-                className={`h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition ${
-                  activeGroup === 'all'
-                    ? 'bg-[var(--text)] text-[var(--bg)]'
-                    : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
-                }`}
-              >
-                All <span className="font-mono-ui text-[10px] opacity-65 ml-1">{EXERCISES.length}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setActiveGroup('warmups')}
-                className={`h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap shrink-0 border transition ${
-                  activeGroup === 'warmups'
-                    ? 'bg-[var(--support)] border-[var(--support)] text-neutral-950'
-                    : 'bg-[var(--support-soft)] border-[var(--support)]/30 text-[var(--support-text)]'
-                }`}
-              >
-                Warm-ups <span className="font-mono-ui text-[10px] opacity-75 ml-1">{Object.keys(WARMUPS).length}</span>
-              </button>
-
-              {GROUPS.map((g) => {
-                const count = EXERCISES.filter((e) => e.group === g.id).length;
+              {[
+                { id: 'all', label: 'All', count: EXERCISES.length, isWarmup: false },
+                { id: 'warmups', label: 'Warm-ups', count: Object.keys(WARMUPS).length, isWarmup: true },
+                ...GROUPS.map((g) => ({
+                  id: g.id,
+                  label: g.name,
+                  count: EXERCISES.filter((e) => e.group === g.id).length,
+                  isWarmup: false,
+                })),
+              ].map((pill) => {
+                const isActive = activeGroup === pill.id;
                 return (
                   <button
-                    key={g.id}
+                    key={pill.id}
                     type="button"
-                    onClick={() => setActiveGroup(g.id)}
-                    className={`h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition ${
-                      activeGroup === g.id
-                        ? 'bg-[var(--text)] text-[var(--bg)]'
-                        : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
+                    onClick={() => setActiveGroup(pill.id)}
+                    className={`relative h-8 px-3 rounded-full text-xs font-medium whitespace-nowrap shrink-0 transition-colors ${
+                      pill.isWarmup
+                        ? isActive
+                          ? 'text-neutral-950'
+                          : 'bg-[var(--support-soft)] border border-[var(--support)]/30 text-[var(--support-text)]'
+                        : isActive
+                          ? 'text-[var(--bg)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--surface-subtle)] hover:text-[var(--text)]'
                     }`}
                   >
-                    {g.name} <span className="font-mono-ui text-[10px] opacity-65 ml-1">{count}</span>
+                    {isActive && (
+                      <motion.span
+                        layoutId="activeFilterPill"
+                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                        className={`absolute inset-0 rounded-full ${
+                          pill.isWarmup ? 'bg-[var(--support)]' : 'bg-[var(--text)]'
+                        }`}
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {pill.label}{' '}
+                      <span className="font-mono-ui text-[10px] opacity-65 ml-1">{pill.count}</span>
+                    </span>
                   </button>
                 );
               })}

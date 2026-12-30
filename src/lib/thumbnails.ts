@@ -1,11 +1,12 @@
-/* Instant pre-baked transparent 3D WebP thumbnails (~11 KB each) + lightweight hover prefetch.
- * Zero runtime WebGL worker needed — keeps scrolling at a locked 60-120fps on all devices.
+/* Instant pre-baked transparent 3D WebP thumbnails (~11 KB each) + full-asset hover prefetch.
+ * Shares the global Library cache with Hero and Modal so every exercise opens near-instantly!
  */
 
-import type { Sex } from '@/lib/player';
+import { Library, type Sex } from '@/lib/player';
 import { BASE_PATH } from '@/data/exercises';
 
-const prefetched = new Set<string>();
+const sharedLib = new Library(`${BASE_PATH}/data`);
+const warmedSkins = new Set<Sex>();
 
 export function getThumbnailUrl(clipId: string, sex: Sex): string {
   return `${BASE_PATH}/thumbs/${clipId}-${sex}.webp`;
@@ -13,17 +14,10 @@ export function getThumbnailUrl(clipId: string, sex: Sex): string {
 
 export function prefetchClip(clipId: string, sex: Sex): void {
   if (typeof window === 'undefined') return;
-  const key = `${clipId}-${sex}`;
-  if (prefetched.has(key)) return;
-  prefetched.add(key);
-
-  const skinKey = `skin-${sex}`;
-  if (!prefetched.has(skinKey)) {
-    prefetched.add(skinKey);
+  if (!warmedSkins.has(sex)) {
+    warmedSkins.add(sex);
     const img = new Image();
-    img.src = `${BASE_PATH}/data/skins/${sex}.jpg`;
+    img.src = sharedLib.skin(sex);
   }
-
-  // Warm browser HTTP cache quietly without blocking the main thread
-  fetch(`${BASE_PATH}/data/clips/${key}.bin`, { priority: 'low' } as RequestInit).catch(() => {});
+  void sharedLib.prefetch(clipId, sex);
 }
