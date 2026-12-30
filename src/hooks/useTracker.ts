@@ -25,6 +25,8 @@ import {
   upsertLogInArray,
 } from '@/lib/trackerStore';
 
+const PENDING_LOG_KEY = 'eightgates-pending-log';
+
 type PendingAction = (uid: string, latestLogs: WorkoutLog[]) => Promise<void>;
 
 export interface TrackerController {
@@ -111,6 +113,26 @@ export function useTracker(): TrackerController {
         if (pending) {
           await pending(uid, synced.logs);
         }
+
+        // Also replay a pending workout save captured right before clicking a Magic Link email.
+        try {
+          const rawPending = sessionStorage.getItem(PENDING_LOG_KEY);
+          if (rawPending) {
+            sessionStorage.removeItem(PENDING_LOG_KEY);
+            const savedEntry = JSON.parse(rawPending) as WorkoutLog;
+            const { error } = await pushLogToSupabase(uid, savedEntry);
+            if (!error && active) {
+              const merged = upsertLogInArray(synced.logs, savedEntry);
+              setLogs(merged);
+              saveLocalLogs(merged);
+            }
+          }
+        } catch {}
+
+        // Strip #access_token=... from the visible address bar after Supabase reads the session.
+        if (typeof window !== 'undefined' && window.location.hash.includes('access_token=')) {
+          window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        }
       } finally {
         if (active) setSyncing(false);
       }
@@ -170,7 +192,7 @@ export function useTracker(): TrackerController {
 
   const savePlan = useCallback(
     async (nextPlan: WeekPlan, nextUnit: WeightUnit) => {
-      if (!requireAuth('Sign in with email OTP to save your workout plan.')) return;
+      if (!requireAuth('Sign in with your email to save your workout plan.')) return;
       setPlan(nextPlan);
       setUnit(nextUnit);
       saveLocalPlan(nextPlan, nextUnit);
@@ -205,8 +227,17 @@ export function useTracker(): TrackerController {
         unit,
       };
 
+      if (!userId) {
+        try {
+          sessionStorage.setItem(PENDING_LOG_KEY, JSON.stringify(entry));
+        } catch {}
+      }
+
       if (
-        !requireAuth('Sign in with email OTP to save this workout.', async (uid, latestLogs) => {
+        !requireAuth('Sign in with your email to save this workout.', async (uid, latestLogs) => {
+          try {
+            sessionStorage.removeItem(PENDING_LOG_KEY);
+          } catch {}
           await commitLog(uid, latestLogs, entry);
         })
       ) {
@@ -220,7 +251,7 @@ export function useTracker(): TrackerController {
 
   const deleteLog = useCallback(
     async (logDate: string, exerciseKey: string) => {
-      if (!requireAuth('Sign in with email OTP to edit saved workouts.')) return;
+      if (!requireAuth('Sign in with your email to edit saved workouts.')) return;
       setSyncing(true);
       const { error } = await deleteLogFromSupabase(userId!, logDate, exerciseKey);
       setSyncing(false);

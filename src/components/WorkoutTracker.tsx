@@ -365,7 +365,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise }: WorkoutTrack
           <button
             type="button"
             onClick={() => {
-              if (!editing && !requireAuth('Sign in with email OTP to edit and save your workout plan.')) {
+              if (!editing && !requireAuth('Sign in with your email to edit and save your workout plan.')) {
                 return;
               }
               setEditing((v) => !v);
@@ -444,7 +444,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise }: WorkoutTrack
           <button
             type="button"
             onClick={() => {
-              if (!requireAuth('Sign in with email OTP to edit and save your workout plan.')) return;
+              if (!requireAuth('Sign in with your email to edit and save your workout plan.')) return;
               setEditing(true);
             }}
             className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold"

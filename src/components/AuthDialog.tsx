@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, Cloud, LogOut, Mail, ArrowLeft } from 'lucide-react';
+import { X, Cloud, LogOut, Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 interface AuthDialogProps {
@@ -14,77 +14,44 @@ interface AuthDialogProps {
 }
 
 export default function AuthDialog({ open, userEmail, reason, onClose, onSignedOut }: AuthDialogProps) {
-  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [sent, setSent] = useState(false);
   const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
       setError(null);
-      setMessage(null);
+      setSent(false);
     }
   }, [open]);
 
-  const sendOtp = async (targetEmail: string) => {
+  const sendLink = async (targetEmail: string) => {
     const supabase = getSupabase();
     if (!supabase) return;
     setBusy(true);
     setError(null);
-    setMessage(null);
     try {
+      const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
       const { error: err } = await supabase.auth.signInWithOtp({
         email: targetEmail.trim(),
         options: {
           shouldCreateUser: true,
+          emailRedirectTo: redirectTo,
         },
       });
       if (err) throw err;
-      setStep('code');
-      setCode('');
-      setMessage(`We sent a 6-digit code to ${targetEmail.trim()}.`);
+      setSent(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send code. Try again.');
+      setError(err instanceof Error ? err.message : 'Could not send link. Try again.');
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSendSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await sendOtp(email);
-  };
-
-  const handleVerifySubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const supabase = getSupabase();
-    if (!supabase) return;
-    const cleanCode = code.replace(/\D/g, '');
-    if (cleanCode.length < 6) {
-      setError('Enter the 6-digit code from your email.');
-      return;
-    }
-
-    setBusy(true);
-    setError(null);
-    setMessage(null);
-    try {
-      const { error: err } = await supabase.auth.verifyOtp({
-        email: email.trim(),
-        token: cleanCode,
-        type: 'email',
-      });
-      if (err) throw err;
-      setStep('email');
-      setCode('');
-      onClose();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Invalid or expired code. Try again.');
-    } finally {
-      setBusy(false);
-    }
+    await sendLink(email);
   };
 
   const handleSignOut = async () => {
@@ -93,8 +60,7 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
     setBusy(true);
     await supabase.auth.signOut();
     setBusy(false);
-    setStep('email');
-    setCode('');
+    setSent(false);
     onSignedOut();
     onClose();
   };
@@ -127,7 +93,7 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
               <div className="flex items-center gap-2">
                 <Cloud className="w-4 h-4 text-[var(--accent)]" />
                 <h2 className="font-display text-lg font-bold tracking-tight">
-                  {userEmail ? 'Account' : 'Sign in with OTP'}
+                  {userEmail ? 'Account' : 'Sign in'}
                 </h2>
               </div>
               <button
@@ -168,8 +134,45 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
                   <span>Sign out</span>
                 </button>
               </div>
-            ) : step === 'email' ? (
-              <form onSubmit={handleSendSubmit} className="space-y-3">
+            ) : sent ? (
+              <div className="space-y-4">
+                <div className="p-3.5 rounded-xl bg-[var(--good-soft)] border border-[var(--good)]/30 flex items-start gap-2.5 text-xs text-[var(--good)] leading-relaxed">
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <p className="font-semibold mb-0.5">Check your email</p>
+                    <p>
+                      We sent a sign-in link to <strong className="break-all">{email.trim()}</strong>. Click{' '}
+                      <strong>Sign in</strong> in the email to finish automatically.
+                    </p>
+                  </div>
+                </div>
+
+                {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
+
+                <div className="flex items-center justify-between text-xs pt-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSent(false);
+                      setError(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Change email</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => sendLink(email)}
+                    className="text-[var(--accent-text)] hover:underline disabled:opacity-50"
+                  >
+                    {busy ? 'Sending…' : 'Resend link'}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <form onSubmit={handleSubmit} className="space-y-3">
                 {reason && (
                   <p className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-glow)] text-xs text-[var(--accent-text)] leading-relaxed">
                     {reason}
@@ -196,66 +199,12 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
                   disabled={busy}
                   className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
                 >
-                  {busy ? 'Sending code…' : 'Send 6-digit code'}
+                  {busy ? 'Sending link…' : 'Send sign-in link'}
                 </button>
 
                 <p className="text-[11px] text-[var(--text-muted)] text-center">
-                  New or returning — we create your account and sign you in right after verifying.
+                  No password needed. Works for both sign-in and new accounts.
                 </p>
-              </form>
-            ) : (
-              <form onSubmit={handleVerifySubmit} className="space-y-3">
-                {message && (
-                  <p className="px-3 py-2 rounded-xl bg-[var(--good-soft)] border border-[var(--good)]/30 text-xs text-[var(--good)] leading-relaxed">
-                    {message}
-                  </p>
-                )}
-
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  required
-                  value={code}
-                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="000000"
-                  aria-label="6-digit OTP code"
-                  className="w-full h-12 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] font-mono-ui text-xl font-bold tracking-[0.45em] text-center text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                />
-
-                {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
-
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
-                >
-                  {busy ? 'Verifying…' : 'Verify & sign in'}
-                </button>
-
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep('email');
-                      setError(null);
-                      setMessage(null);
-                    }}
-                    className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text)]"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Change email</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => sendOtp(email)}
-                    className="text-[var(--accent-text)] hover:underline disabled:opacity-50"
-                  >
-                    Resend code
-                  </button>
-                </div>
               </form>
             )}
           </motion.div>
