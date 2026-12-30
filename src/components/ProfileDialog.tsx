@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, LogOut, Calendar, Dumbbell, CheckCircle2 } from 'lucide-react';
+import { X, LogOut, Calendar, Dumbbell, CheckCircle2, Download } from 'lucide-react';
 import { DAYS_META, formatReadableDate, type WeightUnit, type WorkoutLog } from '@/data/defaultSplit';
 import { getSupabase } from '@/lib/supabase';
 import type { TrackerController } from '@/hooks/useTracker';
+import { usePwaInstall } from '@/components/PwaManager';
 
 interface ProfileDialogProps {
   open: boolean;
@@ -16,6 +17,7 @@ interface ProfileDialogProps {
 
 export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }: ProfileDialogProps) {
   const { userEmail, logs, plan, unit, syncing, savePlan, handleSignedOut } = tracker;
+  const { canInstall, isInstalled, isIos, promptInstall } = usePwaInstall();
   const [busy, setBusy] = useState(false);
 
   const initial = (userEmail?.trim()[0] ?? 'U').toUpperCase();
@@ -93,7 +95,7 @@ export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }:
                   <p className="text-xs text-[var(--text-secondary)] truncate">{userEmail}</p>
                   <div className="mt-1 inline-flex items-center gap-1.5 text-[10.5px] font-mono-ui text-[var(--good)]">
                     <span className={`w-1.5 h-1.5 rounded-full ${syncing ? 'bg-[var(--support)] animate-pulse' : 'bg-[var(--good)]'}`} />
-                    <span>{syncing ? 'Syncing…' : 'Cloud synced'}</span>
+                    <span>{syncing ? 'Syncing…' : 'Synced'}</span>
                   </div>
                 </div>
               </div>
@@ -183,6 +185,29 @@ export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }:
                 </div>
               )}
             </div>
+
+            {/* Install as phone app */}
+            {!isInstalled && (canInstall || isIos) && (
+              <div className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] flex items-center justify-between gap-2">
+                {canInstall ? (
+                  <>
+                    <span className="text-xs font-medium text-[var(--text-secondary)]">Use as phone app</span>
+                    <button
+                      type="button"
+                      onClick={() => promptInstall()}
+                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-[var(--accent)] text-white text-xs font-semibold"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      <span>Install</span>
+                    </button>
+                  </>
+                ) : (
+                  <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                    To install on iPhone, tap Share and then Add to Home Screen.
+                  </p>
+                )}
+              </div>
+            )}
 
             {/* Sign out */}
             <button

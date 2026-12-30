@@ -218,7 +218,7 @@ export default function ExerciseModal({
             aria-modal="true"
             aria-labelledby="modal-ex-title"
             data-lenis-prevent
-            className="w-full max-w-5xl max-h-[93dvh] flex flex-col rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl overflow-hidden"
+            className="w-full max-w-5xl max-h-[95dvh] flex flex-col rounded-3xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] shadow-2xl overflow-hidden pb-[env(safe-area-inset-bottom)]"
           >
             {/* Top bar */}
             <div className="flex items-center justify-between px-4 sm:px-6 py-3 border-b border-[var(--border)] bg-[var(--surface)] shrink-0">
@@ -310,7 +310,7 @@ export default function ExerciseModal({
                     {loading && (
                       <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/65 backdrop-blur-md border border-white/10 flex items-center gap-2 text-[11px] font-mono-ui text-neutral-100 pointer-events-none">
                         <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-                        Loading 3D…
+                        Loading model…
                       </div>
                     )}
 
@@ -460,7 +460,7 @@ export default function ExerciseModal({
                         ? `Saved: ${todayLog.weight} ${todayLog.unit} · ${todayLog.sets}×${todayLog.reps}`
                         : lastLog
                           ? `Last: ${lastLog.weight} ${lastLog.unit} · ${lastLog.sets}×${lastLog.reps}`
-                          : 'Add straight to your Tracker'}
+                          : 'Save to your Tracker'}
                     </div>
                   </div>
 
@@ -481,7 +481,7 @@ export default function ExerciseModal({
                           setLogDirty(true);
                         }}
                         aria-label="Log weight"
-                        className="no-spin w-[70px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                        className="no-spin w-[72px] sm:w-[70px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
@@ -498,7 +498,7 @@ export default function ExerciseModal({
                           setLogDirty(true);
                         }}
                         aria-label="Log sets"
-                        className="no-spin w-[54px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                        className="no-spin w-[56px] sm:w-[54px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                       />
                     </label>
                     <label className="flex flex-col gap-0.5">
@@ -515,13 +515,13 @@ export default function ExerciseModal({
                           setLogDirty(true);
                         }}
                         aria-label="Log reps"
-                        className="no-spin w-[54px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                        className="no-spin w-[56px] sm:w-[54px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                       />
                     </label>
                     <button
                       type="button"
                       onClick={handleSaveModalLog}
-                      className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
+                      className={`h-11 sm:h-9 px-4 sm:px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
                         isLogSaved
                           ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
                           : 'bg-[var(--accent)] text-white hover:opacity-90'

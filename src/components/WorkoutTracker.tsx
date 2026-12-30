@@ -244,7 +244,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
   const dayMeta = DAYS_META.find((d) => d.key === activeDay)!;
 
   return (
-    <section className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-7 pb-20">
+    <section className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-20">
       <div className="grid grid-cols-1 lg:grid-cols-[316px_1fr] gap-6 items-start">
         {/* LEFT SIDEBAR (sticky on desktop): Calendar + Progress + Unit + Account */}
         <aside className="hidden lg:flex flex-col gap-3.5 sticky top-20">
@@ -548,9 +548,9 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
           {dayPlan.items.length === 0 && !editing ? (
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
               <p className="text-base font-medium mb-2">Rest day</p>
-              <p className="text-sm text-[var(--text-secondary)] mb-4">
-                Tap Edit day to add exercises for {dayMeta.label}.
-              </p>
+                  <p className="text-sm text-[var(--text-secondary)] mb-4">
+                    Tap Edit day to add exercises.
+                  </p>
               <button
                 type="button"
                 onClick={() => {
@@ -671,7 +671,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                               placeholder="0"
                               onChange={(e) => updateDraft(item.id, 'weight', e.target.value, draft)}
                               aria-label={`${item.name} weight`}
-                              className="no-spin w-[66px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                              className="no-spin w-[72px] sm:w-[66px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                             />
                           </label>
 
@@ -686,7 +686,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                               value={draft.sets}
                               onChange={(e) => updateDraft(item.id, 'sets', e.target.value, draft)}
                               aria-label={`${item.name} sets`}
-                              className="no-spin w-[50px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                              className="no-spin w-[56px] sm:w-[50px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                             />
                           </label>
 
@@ -701,7 +701,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                               value={draft.reps}
                               onChange={(e) => updateDraft(item.id, 'reps', e.target.value, draft)}
                               aria-label={`${item.name} reps`}
-                              className="no-spin w-[50px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                              className="no-spin w-[56px] sm:w-[50px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                             />
                           </label>
 
@@ -709,7 +709,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                             type="button"
                             onClick={() => handleSaveRow(item)}
                             aria-label={`Save ${item.name}`}
-                            className={`h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
+                            className={`h-11 sm:h-9 px-3.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
                               isSaved
                                 ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
                                 : 'bg-[var(--accent)] text-white hover:opacity-90'
@@ -724,7 +724,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                               setExpandedHistory((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
                             }
                             aria-label={`History for ${item.name}`}
-                            className={`w-9 h-9 rounded-xl border grid place-items-center shrink-0 transition ${
+                            className={`w-11 h-11 sm:w-9 sm:h-9 rounded-xl border grid place-items-center shrink-0 transition ${
                               historyOpen
                                 ? 'border-[var(--border-glow)] text-[var(--accent-text)] bg-[var(--accent-soft)]'
                                 : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
@@ -779,7 +779,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                   value={pickId}
                   onChange={(e) => setPickId(e.target.value)}
                   aria-label="Choose exercise"
-                  className="flex-1 h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                  className="flex-1 h-11 sm:h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
                 >
                   {ALL_TRACKABLE_EXERCISES.map((ex) => (
                     <option key={ex.id} value={ex.id}>
@@ -804,7 +804,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                   onChange={(e) => setCustomName(e.target.value)}
                   placeholder="Or type a custom exercise (e.g. Wrist curl)"
                   onKeyDown={(e) => e.key === 'Enter' && handleAddCustomExercise()}
-                  className="flex-1 h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                  className="flex-1 h-11 sm:h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                 />
                 <button
                   type="button"
@@ -822,7 +822,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                   className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent-text)]"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Reset week to default split</span>
+                  <span>Reset split</span>
                 </button>
               </div>
             </div>

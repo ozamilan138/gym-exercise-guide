@@ -75,14 +75,14 @@ export default function AuthDialog({
         if (data.session) {
           onClose();
         } else {
-          setMessage(`Confirmation email sent to ${email.trim()}. Click the button in your email to activate and sign in.`);
+          setMessage(`We sent an email to ${email.trim()}. Open it and click the button to sign in.`);
         }
       } else if (mode === 'forgot') {
         const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
           redirectTo,
         });
         if (err) throw err;
-        setMessage(`Password reset link sent to ${email.trim()}. Check your inbox.`);
+        setMessage(`We sent a reset link to ${email.trim()}. Check your email.`);
       } else if (mode === 'recovery') {
         if (password.length < 6) {
           setError('Password must be at least 6 characters.');
@@ -190,9 +190,9 @@ export default function AuthDialog({
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="New password (min 6 chars)"
+                    placeholder="New password (6 or more characters)"
                     autoComplete="new-password"
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 <div className="relative">
@@ -205,7 +205,7 @@ export default function AuthDialog({
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Confirm new password"
                     autoComplete="new-password"
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
                 {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
@@ -250,7 +250,7 @@ export default function AuthDialog({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Enter your email"
                     autoComplete="email"
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 
@@ -321,7 +321,7 @@ export default function AuthDialog({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="Email"
                     autoComplete="email"
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 
@@ -333,9 +333,9 @@ export default function AuthDialog({
                     minLength={6}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Password (min 6 chars)"
+                    placeholder="Password (6 or more characters)"
                     autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                    className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-base sm:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
                   />
                 </div>
 

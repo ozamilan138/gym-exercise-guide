@@ -71,6 +71,7 @@ html[data-theme="light"] {
 html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body {
@@ -79,7 +80,15 @@ body {
   color: var(--text);
   font-family: var(--font-inter), Inter, system-ui, sans-serif;
   overflow-x: hidden;
+  overscroll-behavior-y: none;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+button,
+a,
+input,
+select {
+  touch-action: manipulation;
 }
 
 .font-display {

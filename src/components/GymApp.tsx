@@ -15,6 +15,7 @@ import BrandLogo from '@/components/BrandLogo';
 import WorkoutTracker from '@/components/WorkoutTracker';
 import AuthDialog from '@/components/AuthDialog';
 import ProfileDialog from '@/components/ProfileDialog';
+import MobileBottomNav from '@/components/MobileBottomNav';
 import { useTracker } from '@/hooks/useTracker';
 import DecryptedText from '@/components/portfolio/DecryptedText';
 import Magnetic from '@/components/portfolio/Magnetic';
@@ -234,7 +235,7 @@ export default function GymApp() {
 
       <div className="relative z-10">
         {/* Minimal Sticky Header */}
-        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl">
+        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl pt-[env(safe-area-inset-top)]">
           <div className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
             <a
               href="#top"
@@ -249,7 +250,7 @@ export default function GymApp() {
 
             <div className="flex items-center gap-2">
               <div
-                className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]"
+                className="hidden md:inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]"
                 role="tablist"
                 aria-label="App view"
               >
@@ -291,7 +292,7 @@ export default function GymApp() {
                 type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                className="w-9 h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] transition shrink-0"
+                className="w-10 h-10 md:w-9 md:h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] transition shrink-0"
               >
                 {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
@@ -301,7 +302,7 @@ export default function GymApp() {
                 onClick={handleAccountClick}
                 aria-label={tracker.userEmail ? 'Open profile' : 'Sign in'}
                 title={tracker.userEmail ?? 'Sign in'}
-                className={`w-9 h-9 rounded-full grid place-items-center border transition shrink-0 ${
+                className={`hidden md:grid w-9 h-9 rounded-full place-items-center border transition shrink-0 ${
                   tracker.userEmail
                     ? 'border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)] font-display text-sm font-bold'
                     : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
@@ -375,12 +376,12 @@ export default function GymApp() {
                   <DecryptedText text="Lift right." speed={42} />
                 </span>
                 <span className="block hero-gradient-text">
-                  <DecryptedText text="Every single rep." speed={34} />
+                  <DecryptedText text="Every rep." speed={34} />
                 </span>
               </h1>
 
               <p className="hero-anim text-[15.5px] sm:text-lg text-[var(--text-secondary)] leading-relaxed max-w-md mb-7">
-                Clear 3D form, real target muscles, and instant mistake checks. Zero sign-up, zero clutter.
+                Check exercise form in 3D and see the target muscles. Save sets, reps, and weight each day.
               </p>
 
               <Magnetic strength={0.3}>
@@ -518,18 +519,28 @@ export default function GymApp() {
         </>
         )}
 
-        <footer className="max-w-[1160px] mx-auto px-4 pb-10 text-center text-xs text-[var(--text-muted)]">
+        <footer className="max-w-[1160px] mx-auto px-4 pb-24 md:pb-10 text-center text-xs text-[var(--text-muted)]">
           3D models by{' '}
           <a href="https://github.com/cihataykas/talktofit-3d-exercises" target="_blank" rel="noreferrer" className="underline hover:text-[var(--text)]">
             TalktoFit
           </a>{' '}
-          &amp;{' '}
+          and{' '}
           <a href="https://github.com/devteamdrew/gym3d" target="_blank" rel="noreferrer" className="underline hover:text-[var(--text)]">
             gym3d
           </a>{' '}
           (MIT).
         </footer>
       </div>
+
+      <MobileBottomNav
+        view={view}
+        userEmail={tracker.userEmail}
+        onSelectView={(next) => {
+          setView(next);
+          window.scrollTo({ top: 0 });
+        }}
+        onOpenAccount={handleAccountClick}
+      />
 
       <ExerciseModal
         exercise={modalItem}
