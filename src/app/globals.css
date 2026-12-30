@@ -2,6 +2,9 @@
 
 :root,
 html[data-theme="dark"] {
+  --font-inter: "Inter";
+  --font-space: "Space Grotesk";
+  --font-mono: "JetBrains Mono";
   color-scheme: dark;
   --bg: #08090c;
   --bg-elevated: #0f1116;

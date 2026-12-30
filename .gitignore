@@ -1,6 +1,10 @@
 node_modules/
 .next/
 out/
+.vercel/
 .env*.local
 gym_exercise_tracker (1).md
 *.log
+
+.vercel
+.env*
