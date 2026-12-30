@@ -1017,10 +1017,12 @@ html[data-theme="light"] .stage-drag-hint {
   border: 1px solid var(--border);
 }
 
-.warmup-thumb .anim-svg {
+.warmup-thumb .anim-svg,
+.warmup-thumb .card-3d-canvas {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: cover;
 }
 
 .warmup-info {
@@ -1081,10 +1083,12 @@ html[data-theme="light"] .stage-drag-hint {
   overflow: hidden;
 }
 
-.card-stage .anim-svg {
+.card-stage .anim-svg,
+.card-stage .card-3d-canvas {
   width: 100%;
   height: 100%;
   display: block;
+  object-fit: cover;
 }
 
 .card-3d-tag {

@@ -1,5 +1,5 @@
-/* FORM 3D — Main controller: Dark/Light theme, GSAP ScrollTrigger choreography,
- * Interactive 3D Hero Stage, 3D 360° Spotlight Modal, and synced 2D fallback loop.
+/* FORM 3D — Pure 3D controller: Dark/Light theme, GSAP ScrollTrigger choreography,
+ * Interactive 3D Hero Stage, Shared Single-Context 3D Cards, and 3D 360° Modal.
  */
 
 (() => {
@@ -17,7 +17,6 @@
     modalExerciseId: null,
     modalVariant: 'rope',
     modalOpen: false,
-    modalMode: '3d', // '3d' or '2d'
     heroExerciseId: 'wide-grip-lat-pulldown',
     heroSpin: true
   };
@@ -25,12 +24,10 @@
   const cardEntries = [];
   let modalEntry = null;
   let lastTimestamp = 0;
+  let cardRenderTimer = 0;
 
-  // 3D Stage instances
   let heroStage = null;
   let heroElapsed = 800;
-  let heroFallbackSVG = null;
-
   let modalStage = null;
   let modalSpin = false;
 
@@ -44,7 +41,6 @@
 
   // Hero DOM refs
   const hero3DWrap = document.getElementById('hero3DWrap');
-  const heroFallback = document.getElementById('heroFallback');
   const heroStageName = document.getElementById('heroStageName');
   const heroSpinBtn = document.getElementById('heroSpinBtn');
   const heroDragHint = document.getElementById('heroDragHint');
@@ -62,8 +58,6 @@
   const modalTargetArea = document.getElementById('modalTargetArea');
   const modalViewBadge = document.getElementById('modalViewBadge');
   const modalVariantSwitch = document.getElementById('modalVariantSwitch');
-  const mode3DBtn = document.getElementById('mode3DBtn');
-  const mode2DBtn = document.getElementById('mode2DBtn');
   const modal3DWrap = document.getElementById('modal3DWrap');
   const modalAnimWrap = document.getElementById('modalAnimWrap');
   const modalCamBar = document.getElementById('modalCamBar');
@@ -98,24 +92,21 @@
   /* ===== Theme Toggle (Default: Dark) ===== */
   function syncThemeUI() {
     const theme = document.documentElement.getAttribute('data-theme') || 'dark';
-    const isLight = theme === 'light';
-    themeToggleBtn.setAttribute('aria-label', isLight ? 'Switch to dark mode' : 'Switch to light mode');
+    themeToggleBtn.setAttribute('aria-label', theme === 'light' ? 'Switch to dark mode' : 'Switch to light mode');
 
-    // Update 2D SVG cards & mini maps immediately
+    if (window.GymViewer3D) {
+      window.GymViewer3D.applyCardTheme();
+    }
     cardEntries.forEach((entry) => {
       renderEntry(entry);
       if (entry.miniAnatomy) AnatomyMaps.applyTheme(entry.miniAnatomy);
     });
-    if (heroFallbackSVG) {
-      const heroEx = findItemById(state.heroExerciseId);
-      if (heroEx) ExerciseAnimations.render(heroEx.id, heroFallbackSVG, (heroElapsed % heroEx.duration) / heroEx.duration, null);
-    }
     if (modalEntry) {
       modalEntry.anatomySVGs.forEach((s) => AnatomyMaps.applyTheme(s));
+      if (modalStage) modalStage.applyTheme();
       renderModalEntry();
     }
     if (heroStage) heroStage.applyTheme();
-    if (modalStage) modalStage.applyTheme();
   }
 
   themeToggleBtn.addEventListener('click', () => {
@@ -127,34 +118,18 @@
   });
 
   /* ===== 3D Hero Stage ===== */
-  function initHeroFallback() {
-    heroFallback.innerHTML = '';
-    const ex = findItemById(state.heroExerciseId);
-    if (!ex) return;
-    heroFallbackSVG = ExerciseAnimations.createSVG(ex.id, null);
-    heroFallback.appendChild(heroFallbackSVG);
-    ExerciseAnimations.render(ex.id, heroFallbackSVG, 0.45, null);
-  }
-
   function initHero3D() {
     if (heroStage || !window.GymViewer3D) return;
     const stage = window.GymViewer3D.createStage(hero3DWrap, {
       autoSpin: state.heroSpin,
-      onInteract: () => {
-        heroDragHint.classList.add('hidden-hint');
-      }
+      onInteract: () => heroDragHint.classList.add('hidden-hint')
     });
     if (stage) {
       heroStage = stage;
-      heroFallback.style.display = 'none';
       const ex = findItemById(state.heroExerciseId);
       if (ex) {
-        if (ex.id === 'wide-grip-lat-pulldown' || ex.id === 'pull-ups') {
-          stage.setCameraPreset('back');
-        } else {
-          stage.setCameraPreset('iso');
-        }
-        stage.renderFrame(ex, 0.35, null);
+        stage.setCameraPreset(window.GymViewer3D.getBestCamera(ex.id), true);
+        stage.renderFrame(ex, 0.38, null);
       }
     }
   }
@@ -167,12 +142,9 @@
       state.heroExerciseId = id;
       heroStageName.textContent = ex.name;
       previewPills.forEach((b) => b.classList.toggle('active', b === btn));
-
       if (heroStage) {
-        heroStage.setCameraPreset(id === 'pull-ups' || id === 'wide-grip-lat-pulldown' ? 'back' : 'iso');
-        heroStage.renderFrame(ex, 0.35, null);
-      } else {
-        initHeroFallback();
+        heroStage.setCameraPreset(window.GymViewer3D.getBestCamera(id));
+        heroStage.renderFrame(ex, 0.38, null);
       }
     });
   });
@@ -184,9 +156,7 @@
     if (heroStage) heroStage.setAutoSpin(state.heroSpin);
   });
 
-  heroOpen3DBtn.addEventListener('click', () => {
-    openModal(state.heroExerciseId);
-  });
+  heroOpen3DBtn.addEventListener('click', () => openModal(state.heroExerciseId));
 
   /* ===== GSAP ScrollTrigger Choreography ===== */
   let cardTriggers = [];
@@ -194,7 +164,6 @@
   function initGSAPStatic() {
     if (!hasGSAP || prefersReducedMotion) return;
 
-    // Hero entrance stagger
     window.gsap.from('.hero-anim', {
       y: 22,
       opacity: 0,
@@ -204,18 +173,12 @@
       clearProps: 'transform,opacity'
     });
 
-    // Top scrubbed scroll progress bar
     window.gsap.to('#scrollProgressBar', {
       scaleX: 1,
       ease: 'none',
-      scrollTrigger: {
-        start: 0,
-        end: 'max',
-        scrub: true
-      }
+      scrollTrigger: { start: 0, end: 'max', scrub: true }
     });
 
-    // Subtle ambient orb parallax
     window.gsap.to('.orb-1', {
       y: 120,
       ease: 'none',
@@ -229,17 +192,15 @@
   }
 
   function setupCardScrollReveals() {
-    // Clean up previous dynamic triggers
     cardTriggers.forEach((t) => t.kill());
     cardTriggers = [];
-
     if (!hasGSAP || prefersReducedMotion) return;
 
     const cards = document.querySelectorAll('.exercise-card, .warmup-box');
     if (!cards.length) return;
 
     window.gsap.set(cards, { opacity: 0, y: 20 });
-    const batch = window.ScrollTrigger.batch(cards, {
+    cardTriggers = window.ScrollTrigger.batch(cards, {
       start: 'top 92%',
       once: true,
       interval: 0.08,
@@ -256,11 +217,10 @@
         });
       }
     });
-    cardTriggers = batch;
     window.ScrollTrigger.refresh();
   }
 
-  /* ===== Filter Bar & Sections ===== */
+  /* ===== Filter Bar & Pure 3D Card Rendering ===== */
   function renderFilterBar() {
     filterBar.innerHTML = '';
 
@@ -293,7 +253,6 @@
     state.activeGroup = groupId;
     renderFilterBar();
     renderSections();
-    // Scroll gently to exercises start if user clicked filter while in hero
     const startEl = document.getElementById('exercisesStart');
     if (startEl && window.scrollY < startEl.offsetTop - 160 && groupId !== 'all') {
       startEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -302,6 +261,14 @@
 
   function renderNotes() {
     notesList.innerHTML = NOTES.map((note) => `<li>${note}</li>`).join('');
+  }
+
+  function make3DCanvas(w = 360, h = 270) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.className = 'card-3d-canvas';
+    return c;
   }
 
   function buildExerciseCard(ex, idx, isWarmupCard = false) {
@@ -314,16 +281,13 @@
     const stage = document.createElement('div');
     stage.className = 'card-stage';
 
-    const animSVG = ExerciseAnimations.createSVG(ex.id, ex.variants ? ex.variants[0].id : null);
-    stage.appendChild(animSVG);
+    const canvas = make3DCanvas(360, 270);
+    stage.appendChild(canvas);
 
-    const has3D = window.GymViewer3D ? window.GymViewer3D.has3D(ex.id) : !isWarmupCard;
-    if (has3D) {
-      const tag3D = document.createElement('span');
-      tag3D.className = 'card-3d-tag';
-      tag3D.textContent = '360° 3D';
-      stage.appendChild(tag3D);
-    }
+    const tag3D = document.createElement('span');
+    tag3D.className = 'card-3d-tag';
+    tag3D.textContent = '360° 3D';
+    stage.appendChild(tag3D);
 
     const miniWrap = document.createElement('div');
     miniWrap.className = 'card-mini-map';
@@ -341,7 +305,7 @@
     body.innerHTML = `
       <div class="card-target-row">
         <span class="target-badge${isWarmupCard ? ' warmup-badge' : ''}">${ex.area}</span>
-        <span class="card-expand-hint">${has3D ? 'Open 3D →' : 'Steps →'}</span>
+        <span class="card-expand-hint">Rotate 3D →</span>
       </div>
       <h3 class="card-title">${ex.name}</h3>
       <p class="card-cue">${ex.cue}</p>
@@ -353,11 +317,11 @@
 
     const entry = {
       ex,
-      animSVG,
+      canvas,
       miniAnatomy,
       phaseText: phasePill.querySelector('.card-phase-text'),
       phaseDot: phasePill.querySelector('.card-phase-dot'),
-      elapsed: idx * 370 + 620,
+      elapsed: idx * 370 + 1250,
       variant: ex.variants ? ex.variants[0].id : null,
       visible: true
     };
@@ -378,15 +342,13 @@
         <div class="section-header">
           <div class="section-title-group">
             <h2 class="section-title">Warm-up Drills</h2>
-            <span class="section-count">${Object.keys(WARMUPS).length} moves · Do lightly before working sets</span>
+            <span class="section-count">${Object.keys(WARMUPS).length} moves · 3D demonstrations</span>
           </div>
         </div>
       `;
       const grid = document.createElement('div');
       grid.className = 'cards-grid';
-      Object.values(WARMUPS).forEach((wu, idx) => {
-        grid.appendChild(buildExerciseCard(wu, idx, true));
-      });
+      Object.values(WARMUPS).forEach((wu, idx) => grid.appendChild(buildExerciseCard(wu, idx, true)));
       section.appendChild(grid);
       sectionsContainer.appendChild(section);
       observeCardVisibility();
@@ -421,7 +383,7 @@
         const wuHeader = document.createElement('div');
         wuHeader.className = 'warmup-box-header';
         wuHeader.innerHTML = `
-          <span class="warmup-box-title">Warm-up <span class="warmup-box-sub">· Click any move to see how</span></span>
+          <span class="warmup-box-title">Warm-up <span class="warmup-box-sub">· Click any move to see in 3D</span></span>
         `;
         const toggle = document.createElement('button');
         toggle.type = 'button';
@@ -458,8 +420,8 @@
 
           const thumb = document.createElement('div');
           thumb.className = 'warmup-thumb';
-          const thumbSVG = ExerciseAnimations.createSVG(wu.id, null);
-          thumb.appendChild(thumbSVG);
+          const thumbCanvas = make3DCanvas(240, 180);
+          thumb.appendChild(thumbCanvas);
 
           const info = document.createElement('div');
           info.className = 'warmup-info';
@@ -475,11 +437,11 @@
 
           const entry = {
             ex: wu,
-            animSVG: thumbSVG,
+            canvas: thumbCanvas,
             miniAnatomy: null,
             phaseText: null,
             phaseDot: null,
-            elapsed: wIdx * 420 + 260,
+            elapsed: wIdx * 420 + 600,
             variant: null,
             visible: true
           };
@@ -494,7 +456,6 @@
       const grid = document.createElement('div');
       grid.className = 'cards-grid';
       items.forEach((ex, idx) => grid.appendChild(buildExerciseCard(ex, idx, false)));
-
       section.appendChild(grid);
       sectionsContainer.appendChild(section);
     });
@@ -515,59 +476,22 @@
           if (c.ex.id === id) c.visible = io.isIntersecting;
         });
       });
-    }, { rootMargin: '160px 0px' });
+    }, { rootMargin: '180px 0px' });
 
     document.querySelectorAll('.exercise-card, .warmup-mini-card').forEach((el) => visibilityObserver.observe(el));
   }
 
   function renderEntry(entry) {
+    if (!window.GymViewer3D || !entry.canvas) return;
     const progress = (entry.elapsed % entry.ex.duration) / entry.ex.duration;
-    const stateFrame = ExerciseAnimations.render(entry.ex.id, entry.animSVG, progress, entry.variant);
-    const act = stateFrame ? stateFrame.activation : 0.5;
-    const phase = stateFrame ? stateFrame.phase : 'MOVE';
-    AnatomyMaps.updatePulse(entry.miniAnatomy, act);
-    if (entry.phaseText) entry.phaseText.textContent = phase;
-    if (entry.phaseDot) entry.phaseDot.style.opacity = (0.35 + act * 0.65).toFixed(2);
+    const frame = window.GymViewer3D.renderCard(entry.canvas, entry.ex, progress, entry.variant);
+    if (!frame) return;
+    AnatomyMaps.updatePulse(entry.miniAnatomy, frame.activation);
+    if (entry.phaseText) entry.phaseText.textContent = frame.phase;
+    if (entry.phaseDot) entry.phaseDot.style.opacity = (0.35 + frame.activation * 0.65).toFixed(2);
   }
 
-  /* ===== Modal 3D / 2D Spotlight ===== */
-  function setModalMode(mode) {
-    const can3D = modalEntry && window.GymViewer3D && window.GymViewer3D.has3D(modalEntry.ex.id);
-    const targetMode = (mode === '3d' && can3D) ? '3d' : '2d';
-    state.modalMode = targetMode;
-
-    mode3DBtn.classList.toggle('active', targetMode === '3d');
-    mode2DBtn.classList.toggle('active', targetMode === '2d');
-    mode3DBtn.disabled = !can3D;
-    mode3DBtn.style.opacity = can3D ? '1' : '0.4';
-
-    const show3D = targetMode === '3d';
-    modal3DWrap.hidden = !show3D;
-    modalCamBar.hidden = !show3D;
-    modalDragHint.hidden = !show3D;
-    modalAnimWrap.hidden = show3D;
-    modalViewBadge.textContent = show3D ? '360° 3D' : (modalEntry ? modalEntry.ex.viewLabel : '2D');
-
-    if (show3D && !modalStage && window.GymViewer3D) {
-      modalStage = window.GymViewer3D.createStage(modal3DWrap, {
-        autoSpin: modalSpin,
-        onInteract: () => modalDragHint.classList.add('hidden-hint')
-      });
-    }
-
-    if (show3D && modalStage && modalEntry) {
-      modalStage.resize();
-      const id = modalEntry.ex.id;
-      const defaultCam = (id === 'pull-ups' || id === 'wide-grip-lat-pulldown' || id === 'reverse-pec-deck') ? 'back' : 'iso';
-      modalStage.setCameraPreset(defaultCam);
-      document.querySelectorAll('.cam-btn:not(.spin-btn)').forEach((b) => {
-        b.classList.toggle('active', b.getAttribute('data-cam') === defaultCam);
-      });
-    }
-
-    if (modalEntry) renderModalEntry();
-  }
-
+  /* ===== Pure 3D 360° Spotlight Modal ===== */
   function openModal(exerciseId, customDose = null) {
     const ex = findItemById(exerciseId);
     if (!ex) return;
@@ -586,6 +510,7 @@
     modalTitle.textContent = ex.name;
     modalTargetArea.textContent = customDose ? `${ex.area} · ${customDose}` : ex.area;
     modalTargetArea.closest('.modal-target-line').classList.toggle('is-warmup', Boolean(ex.isWarmup));
+    modalViewBadge.textContent = '360° 3D';
 
     if (ex.variants && ex.variants.length > 0) {
       modalVariantSwitch.hidden = false;
@@ -598,7 +523,6 @@
           modalVariantSwitch.querySelectorAll('.variant-btn').forEach((b) => b.classList.toggle('active', b === btn));
           if (modalEntry) {
             modalEntry.variant = state.modalVariant;
-            ExerciseAnimations.rebuild(ex.id, modalEntry.animSVG, state.modalVariant);
             renderModalEntry();
           }
         });
@@ -608,10 +532,11 @@
       modalVariantSwitch.innerHTML = '';
     }
 
-    // 2D SVG host
-    modalAnimWrap.innerHTML = '';
-    const animSVG = ExerciseAnimations.createSVG(ex.id, state.modalVariant);
-    modalAnimWrap.appendChild(animSVG);
+    // Ensure 2D host stays hidden
+    modalAnimWrap.hidden = true;
+    modal3DWrap.hidden = false;
+    modalCamBar.hidden = false;
+    modalDragHint.hidden = false;
 
     // Synced anatomy maps
     modalAnatomyWrap.innerHTML = '';
@@ -641,7 +566,6 @@
     const cardMatch = cardEntries.find((c) => c.ex.id === ex.id);
     modalEntry = {
       ex,
-      animSVG,
       anatomySVGs,
       elapsed: cardMatch ? cardMatch.elapsed : 600,
       variant: state.modalVariant
@@ -650,10 +574,23 @@
     modalBackdrop.hidden = false;
     document.body.style.overflow = 'hidden';
 
-    // Default to 3D 360° whenever supported & loaded
-    const prefer3D = Boolean(window.GymViewer3D && window.GymViewer3D.has3D(ex.id));
-    setModalMode(prefer3D ? '3d' : '2d');
+    if (!modalStage && window.GymViewer3D) {
+      modalStage = window.GymViewer3D.createStage(modal3DWrap, {
+        autoSpin: modalSpin,
+        onInteract: () => modalDragHint.classList.add('hidden-hint')
+      });
+    }
 
+    if (modalStage && window.GymViewer3D) {
+      modalStage.resize();
+      const bestCam = window.GymViewer3D.getBestCamera(ex.id);
+      modalStage.setCameraPreset(bestCam, true);
+      document.querySelectorAll('.cam-btn:not(.spin-btn)').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-cam') === bestCam);
+      });
+    }
+
+    renderModalEntry();
     updatePlayButtons();
     modalCloseBtn.focus();
   }
@@ -674,21 +611,13 @@
     if (!state.modalOpen || !state.modalExerciseId) return;
     const list = getActiveList();
     const idx = list.findIndex((e) => e.id === state.modalExerciseId);
-    const nextIdx = (idx + delta + list.length) % list.length;
-    openModal(list[nextIdx].id);
+    openModal(list[(idx + delta + list.length) % list.length].id);
   }
 
   function renderModalEntry() {
-    if (!modalEntry) return;
+    if (!modalEntry || !modalStage) return;
     const progress = (modalEntry.elapsed % modalEntry.ex.duration) / modalEntry.ex.duration;
-    let frame = null;
-
-    if (state.modalMode === '3d' && modalStage) {
-      frame = modalStage.renderFrame(modalEntry.ex, progress, modalEntry.variant);
-    } else {
-      frame = ExerciseAnimations.render(modalEntry.ex.id, modalEntry.animSVG, progress, modalEntry.variant);
-    }
-
+    const frame = modalStage.renderFrame(modalEntry.ex, progress, modalEntry.variant);
     const act = frame ? frame.activation : 0.5;
     const phase = frame ? frame.phase : 'MOVE';
     modalEntry.anatomySVGs.forEach((svg) => AnatomyMaps.updatePulse(svg, act));
@@ -720,7 +649,7 @@
     updatePlayButtons();
   }
 
-  /* ===== Master Animation Loop ===== */
+  /* ===== Master Loop (60fps Hero/Modal, ~28fps throttled shared WebGL Cards) ===== */
   function tick(timestamp) {
     if (!lastTimestamp) lastTimestamp = timestamp;
     const dt = Math.min(80, timestamp - lastTimestamp);
@@ -732,24 +661,24 @@
       modalEntry.elapsed += scaledDt;
       renderModalEntry();
     } else {
-      // Hero 3D showcase always stays alive (even when paused, OrbitControls still spins/damps smoothly!)
       const heroEx = findItemById(state.heroExerciseId);
-      if (heroEx) {
+      if (heroEx && heroStage) {
         heroElapsed += scaledDt;
-        const heroProg = (heroElapsed % heroEx.duration) / heroEx.duration;
-        if (heroStage) {
-          heroStage.renderFrame(heroEx, heroProg, null);
-        } else if (heroFallbackSVG && scaledDt > 0) {
-          ExerciseAnimations.render(heroEx.id, heroFallbackSVG, heroProg, null);
-        }
+        heroStage.renderFrame(heroEx, (heroElapsed % heroEx.duration) / heroEx.duration, null);
       }
 
-      if (scaledDt > 0) {
-        for (let i = 0; i < cardEntries.length; i++) {
-          const entry = cardEntries[i];
-          if (entry.visible) {
-            entry.elapsed += scaledDt;
-            renderEntry(entry);
+      if (scaledDt > 0 && window.GymViewer3D) {
+        cardRenderTimer += dt;
+        const doCards = cardRenderTimer >= 36; // ~28fps for all visible cards on one WebGL context
+        if (doCards) {
+          const stepDt = cardRenderTimer * state.speed;
+          cardRenderTimer = 0;
+          for (let i = 0; i < cardEntries.length; i++) {
+            const entry = cardEntries[i];
+            if (entry.visible) {
+              entry.elapsed += stepDt;
+              renderEntry(entry);
+            }
           }
         }
       }
@@ -758,12 +687,9 @@
     requestAnimationFrame(tick);
   }
 
-  // Event wiring
+  // Events
   globalPlayBtn.addEventListener('click', togglePlay);
   speedBtns.forEach((btn) => btn.addEventListener('click', () => setSpeed(Number(btn.getAttribute('data-speed')))));
-
-  mode3DBtn.addEventListener('click', () => setModalMode('3d'));
-  mode2DBtn.addEventListener('click', () => setModalMode('2d'));
 
   document.querySelectorAll('.cam-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -805,21 +731,30 @@
     }
   });
 
-  // Initialize Three.js Hero stage when module finishes loading
-  window.addEventListener('gymviewer3d:ready', () => {
+  function on3DReady() {
     initHero3D();
-    if (state.modalOpen && modalEntry && window.GymViewer3D.has3D(modalEntry.ex.id)) {
-      setModalMode('3d');
+    cardEntries.forEach((entry) => renderEntry(entry));
+    if (state.modalOpen && modalEntry && !modalStage) {
+      modalStage = window.GymViewer3D.createStage(modal3DWrap, {
+        autoSpin: modalSpin,
+        onInteract: () => modalDragHint.classList.add('hidden-hint')
+      });
+      if (modalStage) {
+        modalStage.resize();
+        modalStage.setCameraPreset(window.GymViewer3D.getBestCamera(modalEntry.ex.id), true);
+        renderModalEntry();
+      }
     }
-  });
+  }
+
+  window.addEventListener('gymviewer3d:ready', on3DReady);
 
   // Boot
-  initHeroFallback();
   renderFilterBar();
   renderNotes();
   renderSections();
   updatePlayButtons();
   initGSAPStatic();
-  if (window.GymViewer3D) initHero3D();
+  if (window.GymViewer3D) on3DReady();
   requestAnimationFrame(tick);
 })();
