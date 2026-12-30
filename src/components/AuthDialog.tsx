@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, Cloud, LogOut } from 'lucide-react';
+import { X, Cloud, LogOut, Mail, ArrowLeft } from 'lucide-react';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
 
 interface AuthDialogProps {
@@ -14,36 +14,74 @@ interface AuthDialogProps {
 }
 
 export default function AuthDialog({ open, userEmail, reason, onClose, onSignedOut }: AuthDialogProps) {
-  const [mode, setMode] = useState<'signin' | 'signup'>('signin');
+  const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
+  const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  useEffect(() => {
+    if (!open) {
+      setError(null);
+      setMessage(null);
+    }
+  }, [open]);
+
+  const sendOtp = async (targetEmail: string) => {
     const supabase = getSupabase();
     if (!supabase) return;
     setBusy(true);
     setError(null);
     setMessage(null);
     try {
-      if (mode === 'signin') {
-        const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-        if (err) throw err;
-        onClose();
-      } else {
-        const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password });
-        if (err) throw err;
-        if (data.session) {
-          onClose();
-        } else {
-          setMessage('Account created. Check your email to confirm, then sign in.');
-        }
-      }
+      const { error: err } = await supabase.auth.signInWithOtp({
+        email: targetEmail.trim(),
+        options: {
+          shouldCreateUser: true,
+        },
+      });
+      if (err) throw err;
+      setStep('code');
+      setCode('');
+      setMessage(`We sent a 6-digit code to ${targetEmail.trim()}.`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Sign-in failed. Try again.');
+      setError(err instanceof Error ? err.message : 'Could not send code. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSendSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await sendOtp(email);
+  };
+
+  const handleVerifySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const supabase = getSupabase();
+    if (!supabase) return;
+    const cleanCode = code.replace(/\D/g, '');
+    if (cleanCode.length < 6) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      const { error: err } = await supabase.auth.verifyOtp({
+        email: email.trim(),
+        token: cleanCode,
+        type: 'email',
+      });
+      if (err) throw err;
+      setStep('email');
+      setCode('');
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Invalid or expired code. Try again.');
     } finally {
       setBusy(false);
     }
@@ -55,6 +93,8 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
     setBusy(true);
     await supabase.auth.signOut();
     setBusy(false);
+    setStep('email');
+    setCode('');
     onSignedOut();
     onClose();
   };
@@ -68,7 +108,7 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.16 }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
           onClick={(e) => {
             if (e.target === e.currentTarget) onClose();
           }}
@@ -86,7 +126,9 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Cloud className="w-4 h-4 text-[var(--accent)]" />
-                <h2 className="font-display text-lg font-bold tracking-tight">Cloud Sync</h2>
+                <h2 className="font-display text-lg font-bold tracking-tight">
+                  {userEmail ? 'Account' : 'Sign in with OTP'}
+                </h2>
               </div>
               <button
                 type="button"
@@ -126,79 +168,94 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
                   <span>Sign out</span>
                 </button>
               </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-3">
+            ) : step === 'email' ? (
+              <form onSubmit={handleSendSubmit} className="space-y-3">
                 {reason && (
                   <p className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-glow)] text-xs text-[var(--accent-text)] leading-relaxed">
                     {reason}
                   </p>
                 )}
-                <div className="grid grid-cols-2 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signin');
-                      setError(null);
-                      setMessage(null);
-                    }}
-                    className={`h-8 rounded-lg transition ${
-                      mode === 'signin'
-                        ? 'bg-[var(--text)] text-[var(--bg)]'
-                        : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    Sign in
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('signup');
-                      setError(null);
-                      setMessage(null);
-                    }}
-                    className={`h-8 rounded-lg transition ${
-                      mode === 'signup'
-                        ? 'bg-[var(--text)] text-[var(--bg)]'
-                        : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    Create account
-                  </button>
+
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Enter your email"
+                    autoComplete="email"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                  />
                 </div>
 
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Email"
-                  autoComplete="email"
-                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Password (min 6 chars)"
-                  autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
-                  className="w-full h-10 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
-                />
-
                 {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
-                {message && <p className="text-xs text-[var(--good)]">{message}</p>}
 
                 <button
                   type="submit"
                   disabled={busy}
                   className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
                 >
-                  {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in & sync' : 'Create account'}
+                  {busy ? 'Sending code…' : 'Send 6-digit code'}
                 </button>
+
                 <p className="text-[11px] text-[var(--text-muted)] text-center">
-                  Sign in once to save plans and logs across all your devices.
+                  New or returning — we create your account and sign you in right after verifying.
                 </p>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifySubmit} className="space-y-3">
+                {message && (
+                  <p className="px-3 py-2 rounded-xl bg-[var(--good-soft)] border border-[var(--good)]/30 text-xs text-[var(--good)] leading-relaxed">
+                    {message}
+                  </p>
+                )}
+
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  required
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="000000"
+                  aria-label="6-digit OTP code"
+                  className="w-full h-12 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] font-mono-ui text-xl font-bold tracking-[0.45em] text-center text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                />
+
+                {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
+                >
+                  {busy ? 'Verifying…' : 'Verify & sign in'}
+                </button>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep('email');
+                      setError(null);
+                      setMessage(null);
+                    }}
+                    className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text)]"
+                  >
+                    <ArrowLeft className="w-3.5 h-3.5" />
+                    <span>Change email</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => sendOtp(email)}
+                    className="text-[var(--accent-text)] hover:underline disabled:opacity-50"
+                  >
+                    Resend code
+                  </button>
+                </div>
               </form>
             )}
           </motion.div>

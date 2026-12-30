@@ -4,15 +4,20 @@ import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { ExercisePlayer } from '@/lib/player';
 import { BASE_PATH, type ExerciseItem } from '@/data/exercises';
+import type { WeightUnit, WorkoutLog } from '@/data/defaultSplit';
 import { CLIP_META } from '@/data/clipMeta';
 import { getThumbnailUrl } from '@/lib/thumbnails';
-import { X, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, RotateCcw } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, RotateCcw, Check } from 'lucide-react';
 
 interface ExerciseModalProps {
   exercise: ExerciseItem | null;
   index: number;
   total: number;
   theme: 'dark' | 'light';
+  unit?: WeightUnit;
+  todayLog?: WorkoutLog | null;
+  lastLog?: WorkoutLog | null;
+  onSaveLog?: (weight: number, sets: number, reps: number) => Promise<boolean>;
   onClose: () => void;
   onPrev: () => void;
   onNext: () => void;
@@ -23,6 +28,10 @@ export default function ExerciseModal({
   index,
   total,
   theme,
+  unit = 'kg',
+  todayLog = null,
+  lastLog = null,
+  onSaveLog,
   onClose,
   onPrev,
   onNext,
@@ -39,6 +48,32 @@ export default function ExerciseModal({
   const [selectedMuscle, setSelectedMuscle] = useState(0);
   const [activeMistakeId, setActiveMistakeId] = useState<string | null>(null);
   const [showWrong, setShowWrong] = useState(false);
+
+  // Direct inline "Log today" state inside the Guide modal
+  const [logWeight, setLogWeight] = useState('');
+  const [logSets, setLogSets] = useState('3');
+  const [logReps, setLogReps] = useState('10');
+  const [logDirty, setLogDirty] = useState(false);
+
+  useEffect(() => {
+    const src = todayLog ?? lastLog;
+    setLogWeight(src ? String(src.weight) : '');
+    setLogSets(src ? String(src.sets) : '3');
+    setLogReps(src ? String(src.reps) : '10');
+    setLogDirty(false);
+  }, [exercise?.id, todayLog?.weight, todayLog?.sets, todayLog?.reps, todayLog?.log_date, lastLog?.weight, lastLog?.sets, lastLog?.reps]);
+
+  const handleSaveModalLog = async () => {
+    if (!onSaveLog) return;
+    const ok = await onSaveLog(
+      Math.max(0, Number(logWeight || 0)),
+      Math.max(1, Number(logSets || 3)),
+      Math.max(1, Number(logReps || 10))
+    );
+    if (ok) setLogDirty(false);
+  };
+
+  const isLogSaved = Boolean(todayLog) && !logDirty;
 
   const activeClipId = exercise
     ? exercise.variants?.[variantIdx]?.clipId ?? exercise.clipId
@@ -413,6 +448,90 @@ export default function ExerciseModal({
                   )}
                 </div>
               </div>
+
+              {onSaveLog && (
+                <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
+                      Log today
+                    </span>
+                    <div className="text-xs font-mono-ui text-[var(--text-muted)] mt-0.5">
+                      {todayLog
+                        ? `Saved: ${todayLog.weight} ${todayLog.unit} · ${todayLog.sets}×${todayLog.reps}`
+                        : lastLog
+                          ? `Last: ${lastLog.weight} ${lastLog.unit} · ${lastLog.sets}×${lastLog.reps}`
+                          : 'Add straight to your Tracker'}
+                    </div>
+                  </div>
+
+                  <div className="flex items-end gap-2">
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
+                        {unit}
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="any"
+                        value={logWeight}
+                        placeholder="0"
+                        onChange={(e) => {
+                          setLogWeight(e.target.value);
+                          setLogDirty(true);
+                        }}
+                        aria-label="Log weight"
+                        className="no-spin w-[70px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
+                        Sets
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        value={logSets}
+                        onChange={(e) => {
+                          setLogSets(e.target.value);
+                          setLogDirty(true);
+                        }}
+                        aria-label="Log sets"
+                        className="no-spin w-[54px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                    <label className="flex flex-col gap-0.5">
+                      <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
+                        Reps
+                      </span>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        value={logReps}
+                        onChange={(e) => {
+                          setLogReps(e.target.value);
+                          setLogDirty(true);
+                        }}
+                        aria-label="Log reps"
+                        className="no-spin w-[54px] h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleSaveModalLog}
+                      className={`h-9 px-3.5 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
+                        isLogSaved
+                          ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
+                          : 'bg-[var(--accent)] text-white hover:opacity-90'
+                      }`}
+                    >
+                      {isLogSaved ? <Check className="w-4 h-4" /> : 'Save'}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="grid grid-cols-1 md:grid-cols-[1.4fr_1fr] gap-4">
                 <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5">

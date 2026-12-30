@@ -14,6 +14,8 @@ import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
 import BrandLogo from '@/components/BrandLogo';
 import WorkoutTracker from '@/components/WorkoutTracker';
+import AuthDialog from '@/components/AuthDialog';
+import { useTracker } from '@/hooks/useTracker';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -23,6 +25,7 @@ export default function GymApp() {
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [hiddenWarmups, setHiddenWarmups] = useState<Record<string, boolean>>({});
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
+  const tracker = useTracker();
 
   const progressRef = useRef<HTMLDivElement | null>(null);
   const lenisRef = useRef<Lenis | null>(null);
@@ -290,7 +293,7 @@ export default function GymApp() {
         </header>
 
         {view === 'tracker' ? (
-          <WorkoutTracker onOpenExercise={(item) => setModalItem(item)} />
+          <WorkoutTracker tracker={tracker} onOpenExercise={(item) => setModalItem(item)} />
         ) : (
         <>
         {/* Simplified Product-First Hero */}
@@ -418,9 +421,32 @@ export default function GymApp() {
         index={modalIndex}
         total={modalList.length}
         theme={theme}
+        unit={tracker.unit}
+        todayLog={modalItem ? tracker.getTodayLog(modalItem.id) : null}
+        lastLog={modalItem ? tracker.getPreviousLog(modalItem.id) : null}
+        onSaveLog={
+          modalItem
+            ? (weight, sets, reps) =>
+                tracker.saveLog({
+                  exerciseKey: modalItem.id,
+                  exerciseName: modalItem.name,
+                  weight,
+                  sets,
+                  reps,
+                })
+            : undefined
+        }
         onClose={() => setModalItem(null)}
         onPrev={() => stepModal(-1)}
         onNext={() => stepModal(1)}
+      />
+
+      <AuthDialog
+        open={tracker.authOpen}
+        userEmail={tracker.userEmail}
+        reason={tracker.authReason}
+        onClose={tracker.closeAuth}
+        onSignedOut={tracker.handleSignedOut}
       />
     </div>
   );

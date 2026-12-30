@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import {
   ChevronLeft,
@@ -33,24 +33,11 @@ import {
 } from '@/data/defaultSplit';
 import type { ExerciseItem } from '@/data/exercises';
 import { getThumbnailUrl } from '@/lib/thumbnails';
-import { getSupabase } from '@/lib/supabase';
-import {
-  clearLocalState,
-  getExerciseHistory,
-  getLastLog,
-  getLogForDate,
-  pushLogToSupabase,
-  pushPlanToSupabase,
-  removeLogInArray,
-  saveLocalLogs,
-  saveLocalPlan,
-  syncDownFromSupabase,
-  upsertLogInArray,
-  deleteLogFromSupabase,
-} from '@/lib/trackerStore';
-import AuthDialog from '@/components/AuthDialog';
+import { getExerciseHistory } from '@/lib/trackerStore';
+import type { TrackerController } from '@/hooks/useTracker';
 
 interface WorkoutTrackerProps {
+  tracker: TrackerController;
   onOpenExercise: (exercise: ExerciseItem) => void;
 }
 
@@ -60,110 +47,52 @@ interface RowDraft {
   reps: string;
 }
 
-export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) {
-  const [plan, setPlan] = useState<WeekPlan>(() => buildDefaultPlan());
-  const [unit, setUnit] = useState<WeightUnit>('kg');
-  const [logs, setLogs] = useState<WorkoutLog[]>([]);
+export default function WorkoutTracker({ tracker, onOpenExercise }: WorkoutTrackerProps) {
+  const {
+    userId,
+    plan,
+    unit,
+    logs,
+    syncing,
+    saveError,
+    openAuth,
+    requireAuth,
+    savePlan,
+    saveLog,
+    deleteLog,
+    getTodayLog,
+    getPreviousLog,
+  } = tracker;
+
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
   const [activeDay, setActiveDay] = useState<DayKey>(() => getDayKeyForDate(getTodayISO()));
   const [editing, setEditing] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, RowDraft>>({});
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const [showAllHistory, setShowAllHistory] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   // Add-exercise controls (edit mode)
   const [pickId, setPickId] = useState<string>(ALL_TRACKABLE_EXERCISES[0]?.id ?? '');
   const [customName, setCustomName] = useState('');
 
-  // Auth / sync state
-  const [userId, setUserId] = useState<string | null>(null);
-  const [userEmail, setUserEmail] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState(false);
-  const [authOpen, setAuthOpen] = useState(false);
-  const [authReason, setAuthReason] = useState<string | null>(null);
-  const [hydrated, setHydrated] = useState(false);
-  const [saveError, setSaveError] = useState<string | null>(null);
-  const pendingActionRef = useRef<((uid: string, latestLogs: WorkoutLog[]) => Promise<void>) | null>(null);
-
-  const requireAuth = (
-    reason: string,
-    action?: (uid: string, latestLogs: WorkoutLog[]) => Promise<void>
-  ): boolean => {
-    if (userId) return true;
-    pendingActionRef.current = action ?? null;
-    setAuthReason(reason);
-    setAuthOpen(true);
-    return false;
-  };
-
-  // Load synced state only when authenticated; signed-out visitors see default starter split.
   useEffect(() => {
     setHydrated(true);
-    const supabase = getSupabase();
-    if (!supabase) return;
-
-    let active = true;
-    const handleSession = async (uid: string | null, email: string | null) => {
-      if (!active) return;
-      setUserId(uid);
-      setUserEmail(email);
-      if (uid) {
-        setSyncing(true);
-        setSaveError(null);
-        try {
-          const synced = await syncDownFromSupabase(uid, {
-            plan: buildDefaultPlan(),
-            unit: 'kg',
-            logs: [],
-          });
-          if (!active) return;
-          setPlan(synced.plan);
-          setUnit(synced.unit);
-          setLogs(synced.logs);
-
-          const pending = pendingActionRef.current;
-          pendingActionRef.current = null;
-          if (pending) {
-            await pending(uid, synced.logs);
-          }
-        } finally {
-          if (active) setSyncing(false);
-        }
-      } else {
-        setPlan(buildDefaultPlan());
-        setUnit('kg');
-        setLogs([]);
-        setDrafts({});
-        setEditing(false);
-        clearLocalState();
-      }
-    };
-
-    supabase.auth.getSession().then(({ data }) => {
-      const s = data.session;
-      handleSession(s?.user?.id ?? null, s?.user?.email ?? null);
-    });
-
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
-      handleSession(session?.user?.id ?? null, session?.user?.email ?? null);
-    });
-
-    return () => {
-      active = false;
-      sub.subscription.unsubscribe();
-    };
   }, []);
+
+  useEffect(() => {
+    if (!userId) setEditing(false);
+  }, [userId]);
 
   const dayPlan = plan[activeDay];
 
-  // Clear stale drafts when switching date or day so pre-fill uses latest logs
   useEffect(() => {
     setDrafts({});
   }, [selectedDate, activeDay]);
 
   const getDraft = (item: PlannedExercise): RowDraft => {
     if (drafts[item.id]) return drafts[item.id];
-    const todayEntry = getLogForDate(logs, selectedDate, item.id);
+    const todayEntry = getTodayLog(item.id, selectedDate);
     if (todayEntry) {
       return {
         weight: String(todayEntry.weight),
@@ -171,7 +100,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
         reps: String(todayEntry.reps),
       };
     }
-    const prev = getLastLog(logs, item.id, selectedDate);
+    const prev = getPreviousLog(item.id, selectedDate);
     if (prev) {
       return {
         weight: String(prev.weight),
@@ -189,77 +118,24 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
     }));
   };
 
-  const persistPlan = async (nextPlan: WeekPlan, nextUnit: WeightUnit) => {
-    if (!requireAuth('Sign in or create an account to save your workout plan.')) return;
-    setPlan(nextPlan);
-    setUnit(nextUnit);
-    saveLocalPlan(nextPlan, nextUnit);
-    setSyncing(true);
-    setSaveError(null);
-    const { error } = await pushPlanToSupabase(userId!, nextPlan, nextUnit);
-    setSyncing(false);
-    if (error) setSaveError('Could not save your plan. Please try again.');
-  };
-
-  const commitLog = async (uid: string, currentLogs: WorkoutLog[], entry: WorkoutLog) => {
-    setSyncing(true);
-    setSaveError(null);
-    const { error } = await pushLogToSupabase(uid, entry);
-    setSyncing(false);
-    if (error) {
-      setSaveError('Could not save this workout. Please try again.');
-      return;
-    }
-    const nextLogs = upsertLogInArray(currentLogs, entry);
-    setLogs(nextLogs);
-    saveLocalLogs(nextLogs);
-    setDrafts((prev) => {
-      const copy = { ...prev };
-      delete copy[entry.exercise_key];
-      return copy;
-    });
-  };
-
   const handleSaveRow = async (item: PlannedExercise) => {
     const d = getDraft(item);
-    const weight = Math.max(0, Number(d.weight || 0));
-    const sets = Math.min(50, Math.max(1, Math.round(Number(d.sets || 3))));
-    const reps = Math.min(500, Math.max(1, Math.round(Number(d.reps || 10))));
-
-    const entry: WorkoutLog = {
-      log_date: selectedDate,
-      day_key: activeDay,
-      exercise_key: item.id,
-      exercise_name: item.name,
-      weight,
-      sets,
-      reps,
-      unit,
-    };
-
-    if (
-      !requireAuth('Sign in or create an account to save your workout.', async (uid, latestLogs) => {
-        await commitLog(uid, latestLogs, entry);
-      })
-    ) {
-      return;
+    const ok = await saveLog({
+      logDate: selectedDate,
+      dayKey: activeDay,
+      exerciseKey: item.id,
+      exerciseName: item.name,
+      weight: Number(d.weight || 0),
+      sets: Number(d.sets || 3),
+      reps: Number(d.reps || 10),
+    });
+    if (ok) {
+      setDrafts((prev) => {
+        const copy = { ...prev };
+        delete copy[item.id];
+        return copy;
+      });
     }
-
-    await commitLog(userId!, logs, entry);
-  };
-
-  const handleDeleteTodayLog = async (exerciseKey: string) => {
-    if (!requireAuth('Sign in or create an account to edit saved workouts.')) return;
-    setSyncing(true);
-    const { error } = await deleteLogFromSupabase(userId!, selectedDate, exerciseKey);
-    setSyncing(false);
-    if (error) {
-      setSaveError('Could not remove entry. Please try again.');
-      return;
-    }
-    const nextLogs = removeLogInArray(logs, selectedDate, exerciseKey);
-    setLogs(nextLogs);
-    saveLocalLogs(nextLogs);
   };
 
   const handleDateShift = (delta: number) => {
@@ -268,13 +144,9 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
     setActiveDay(getDayKeyForDate(nextDate));
   };
 
-  const handleDayPick = (day: DayKey) => {
-    setActiveDay(day);
-  };
-
   const handleUnitToggle = (nextUnit: WeightUnit) => {
     if (nextUnit === unit) return;
-    persistPlan(plan, nextUnit);
+    savePlan(plan, nextUnit);
   };
 
   const handleAddLibraryExercise = () => {
@@ -292,7 +164,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       ...plan,
       [activeDay]: { ...dayPlan, items: [...dayPlan.items, item] },
     };
-    persistPlan(nextPlan, unit);
+    savePlan(nextPlan, unit);
   };
 
   const handleAddCustomExercise = () => {
@@ -310,7 +182,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       [activeDay]: { ...dayPlan, items: [...dayPlan.items, item] },
     };
     setCustomName('');
-    persistPlan(nextPlan, unit);
+    savePlan(nextPlan, unit);
   };
 
   const handleRemoveItem = (id: string) => {
@@ -318,7 +190,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       ...plan,
       [activeDay]: { ...dayPlan, items: dayPlan.items.filter((i) => i.id !== id) },
     };
-    persistPlan(nextPlan, unit);
+    savePlan(nextPlan, unit);
   };
 
   const handleMoveItem = (idx: number, delta: number) => {
@@ -331,7 +203,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       ...plan,
       [activeDay]: { ...dayPlan, items: nextItems },
     };
-    persistPlan(nextPlan, unit);
+    savePlan(nextPlan, unit);
   };
 
   const handleFocusChange = (focus: string) => {
@@ -339,16 +211,12 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       ...plan,
       [activeDay]: { ...dayPlan, focus },
     };
-    persistPlan(nextPlan, unit);
-  };
-
-  const handleResetDefault = () => {
-    persistPlan(buildDefaultPlan(), unit);
+    savePlan(nextPlan, unit);
   };
 
   const completedCount = useMemo(() => {
-    return dayPlan.items.filter((item) => Boolean(getLogForDate(logs, selectedDate, item.id))).length;
-  }, [dayPlan.items, logs, selectedDate]);
+    return dayPlan.items.filter((item) => Boolean(getTodayLog(item.id, selectedDate))).length;
+  }, [dayPlan.items, getTodayLog, selectedDate]);
 
   const recentDates = useMemo(() => {
     const byDate = new Map<string, WorkoutLog[]>();
@@ -408,11 +276,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
 
           <button
             type="button"
-            onClick={() => {
-              pendingActionRef.current = null;
-              setAuthReason(null);
-              setAuthOpen(true);
-            }}
+            onClick={() => openAuth(null)}
             className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
           >
             {userId ? (
@@ -439,7 +303,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
             <button
               key={d.key}
               type="button"
-              onClick={() => handleDayPick(d.key)}
+              onClick={() => setActiveDay(d.key)}
               className={`relative h-9 px-4 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                 isActive ? 'text-[var(--bg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text)] bg-[var(--surface)] border border-[var(--border)]'
               }`}
@@ -501,7 +365,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
           <button
             type="button"
             onClick={() => {
-              if (!editing && !requireAuth('Sign in or create an account to edit and save your workout plan.')) {
+              if (!editing && !requireAuth('Sign in with email OTP to edit and save your workout plan.')) {
                 return;
               }
               setEditing((v) => !v);
@@ -524,7 +388,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
         </div>
       )}
 
-      {/* Optional compact recent history view */}
       {showAllHistory && (
         <div className="mb-5 p-4 rounded-2xl border border-[var(--border)] bg-[var(--surface)] space-y-3">
           <div className="flex items-center justify-between">
@@ -572,7 +435,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
         </div>
       )}
 
-      {/* Exercise rows */}
       {dayPlan.items.length === 0 && !editing ? (
         <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center">
           <p className="text-base font-medium mb-2">Rest day</p>
@@ -582,7 +444,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
           <button
             type="button"
             onClick={() => {
-              if (!requireAuth('Sign in or create an account to edit and save your workout plan.')) return;
+              if (!requireAuth('Sign in with email OTP to edit and save your workout plan.')) return;
               setEditing(true);
             }}
             className="inline-flex items-center gap-1.5 h-9 px-4 rounded-full bg-[var(--accent)] text-white text-xs font-semibold"
@@ -594,8 +456,8 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
       ) : (
         <div className="space-y-2.5">
           {dayPlan.items.map((item, idx) => {
-            const savedToday = getLogForDate(logs, selectedDate, item.id);
-            const prevLog = getLastLog(logs, item.id, selectedDate);
+            const savedToday = getTodayLog(item.id, selectedDate);
+            const prevLog = getPreviousLog(item.id, selectedDate);
             const draft = getDraft(item);
             const isDirty = Boolean(drafts[item.id]);
             const isSaved = Boolean(savedToday) && !isDirty;
@@ -608,7 +470,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
                 className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-3.5 transition"
               >
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  {/* Left: 3D thumbnail + name */}
                   <div className="flex items-center gap-3 flex-1 min-w-0">
                     {item.clipId ? (
                       <button
@@ -656,7 +517,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
                     </div>
                   </div>
 
-                  {/* Right: Edit controls OR inline Weight / Sets / Reps logger */}
                   {editing ? (
                     <div className="flex items-center gap-1.5 self-end sm:self-center">
                       <button
@@ -766,7 +626,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
                   )}
                 </div>
 
-                {/* Inline exercise history */}
                 {historyOpen && !editing && (
                   <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-1.5">
                     {getExerciseHistory(logs, item.id).length === 0 ? (
@@ -785,7 +644,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
                             {h.log_date === selectedDate && (
                               <button
                                 type="button"
-                                onClick={() => handleDeleteTodayLog(item.id)}
+                                onClick={() => deleteLog(selectedDate, item.id)}
                                 className="text-[var(--bad)] hover:underline text-[11px]"
                               >
                                 Remove
@@ -803,7 +662,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
         </div>
       )}
 
-      {/* Add exercise panel (Edit mode only) */}
       {editing && (
         <div className="mt-5 p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] space-y-3">
           <div className="flex flex-col sm:flex-row gap-2">
@@ -850,7 +708,7 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
           <div className="pt-2 flex justify-end">
             <button
               type="button"
-              onClick={handleResetDefault}
+              onClick={() => savePlan(buildDefaultPlan(), unit)}
               className="inline-flex items-center gap-1.5 text-xs text-[var(--text-muted)] hover:text-[var(--accent-text)]"
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -859,26 +717,6 @@ export default function WorkoutTracker({ onOpenExercise }: WorkoutTrackerProps) 
           </div>
         </div>
       )}
-
-      <AuthDialog
-        open={authOpen}
-        userEmail={userEmail}
-        reason={authReason}
-        onClose={() => {
-          setAuthOpen(false);
-          setAuthReason(null);
-        }}
-        onSignedOut={() => {
-          setUserId(null);
-          setUserEmail(null);
-          setPlan(buildDefaultPlan());
-          setUnit('kg');
-          setLogs([]);
-          setDrafts({});
-          setEditing(false);
-          clearLocalState();
-        }}
-      />
     </section>
   );
 }
