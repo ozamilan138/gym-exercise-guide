@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExercisePlayer, type Sex } from '@/lib/player';
 import { CLIP_META } from '@/data/clipMeta';
 import { BASE_PATH } from '@/data/exercises';
+import { getThumbnailUrl } from '@/lib/thumbnails';
 import { Rotate3D } from 'lucide-react';
 
 const PREVIEWS = [
@@ -18,17 +19,30 @@ interface Hero3DStageProps {
   theme: 'dark' | 'light';
   playing: boolean;
   speed: number;
+  pausedByModal?: boolean;
   onOpenExercise: (clipId: string) => void;
 }
 
-export default function Hero3DStage({ sex, theme, playing, speed, onOpenExercise }: Hero3DStageProps) {
+export default function Hero3DStage({
+  sex,
+  theme,
+  playing,
+  speed,
+  pausedByModal = false,
+  onOpenExercise,
+}: Hero3DStageProps) {
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const playerRef = useRef<ExercisePlayer | null>(null);
   const [activeIdx, setActiveIdx] = useState(0);
   const [loading, setLoading] = useState(true);
   const [dragged, setDragged] = useState(false);
+  const [inView, setInView] = useState(true);
+  const [tabVisible, setTabVisible] = useState(true);
 
   const current = PREVIEWS[activeIdx];
+  const posterUrl = getThumbnailUrl(current.id, sex);
+  const shouldPlay = playing && inView && tabVisible && !pausedByModal;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -49,19 +63,36 @@ export default function Hero3DStage({ sex, theme, playing, speed, onOpenExercise
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Automatically pause Hero WebGL when scrolled off-screen to keep scrolling silky smooth!
   useEffect(() => {
-    const p = playerRef.current;
-    if (!p) return;
-    p.setColors(theme === 'light' ? 0xdc3f2e : 0xff4d3d, null);
+    const el = wrapRef.current;
+    if (!el || !('IntersectionObserver' in window)) return;
+    const io = new IntersectionObserver(
+      (entries) => setInView(entries.some((e) => e.isIntersecting)),
+      { threshold: 0.05 }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  // Pause cleanly when browser tab is backgrounded
+  useEffect(() => {
+    const onVis = () => setTabVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  useEffect(() => {
+    playerRef.current?.setColors(theme === 'light' ? 0xdc3f2e : 0xff4d3d, null);
   }, [theme]);
 
   useEffect(() => {
     const p = playerRef.current;
     if (!p) return;
     p.speed = speed;
-    if (playing) p.play();
+    if (shouldPlay) p.play();
     else p.pause();
-  }, [playing, speed]);
+  }, [shouldPlay, speed]);
 
   useEffect(() => {
     const p = playerRef.current;
@@ -73,7 +104,7 @@ export default function Hero3DStage({ sex, theme, playing, speed, onOpenExercise
       .then((ok) => {
         if (alive && ok) {
           p.speed = speed;
-          if (!playing) p.pause();
+          if (!shouldPlay) p.pause();
           setLoading(false);
         }
       })
@@ -105,16 +136,17 @@ export default function Hero3DStage({ sex, theme, playing, speed, onOpenExercise
         </button>
       </div>
 
-      <div className="relative h-[340px] sm:h-[380px] stage-surface touch-none cursor-grab active:cursor-grabbing">
-        <canvas ref={canvasRef} className="w-full h-full block" />
+      <div ref={wrapRef} className="relative h-[340px] sm:h-[380px] stage-surface touch-none cursor-grab active:cursor-grabbing">
+        {/* Instant pre-baked poster prevents blank flash while WebGL clip loads */}
         {loading && (
-          <div className="absolute inset-0 grid place-items-center bg-[var(--stage-bg)]/70 backdrop-blur-sm">
-            <div className="flex items-center gap-2 text-xs font-mono-ui text-[var(--text-secondary)]">
-              <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-              Loading 3D model…
-            </div>
-          </div>
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={posterUrl}
+            alt={current.title}
+            className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+          />
         )}
+        <canvas ref={canvasRef} className="relative w-full h-full block" />
         <div
           className={`pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full text-[10px] font-mono-ui tracking-wide whitespace-nowrap border backdrop-blur-md transition-opacity duration-300 ${
             dragged ? 'opacity-0' : 'opacity-100'

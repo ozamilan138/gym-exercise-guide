@@ -340,6 +340,7 @@ export default function GymApp() {
                 theme={theme}
                 playing={playing}
                 speed={speed}
+                pausedByModal={Boolean(modalItem)}
                 onOpenExercise={openByClipId}
               />
             </div>

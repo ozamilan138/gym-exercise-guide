@@ -1,10 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
 import type { Sex } from '@/lib/player';
 import type { ExerciseItem } from '@/data/exercises';
 import { CLIP_META } from '@/data/clipMeta';
-import { peekThumbnail, requestThumbnail } from '@/lib/thumbnails';
+import { getThumbnailUrl, prefetchClip } from '@/lib/thumbnails';
 
 interface ExerciseCardProps {
   exercise: ExerciseItem;
@@ -16,64 +15,32 @@ interface ExerciseCardProps {
 }
 
 export default function ExerciseCard({ exercise, sex, theme, onOpen, compact = false, dose }: ExerciseCardProps) {
-  const ref = useRef<HTMLButtonElement | null>(null);
-  const [thumb, setThumb] = useState<string | null>(() => peekThumbnail(exercise.clipId, sex, theme));
-  const [visible, setVisible] = useState(false);
-
+  const thumbUrl = getThumbnailUrl(exercise.clipId, sex);
   const meta = CLIP_META[exercise.clipId];
   const mistakeCount = meta?.mistakes.length ?? 0;
 
-  useEffect(() => {
-    const el = ref.current;
-    if (!el || visible) return;
-    if (!('IntersectionObserver' in window)) {
-      setVisible(true);
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
-          setVisible(true);
-          io.disconnect();
-        }
-      },
-      { rootMargin: '240px 0px' }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [visible]);
-
-  useEffect(() => {
-    if (!visible) return;
-    let alive = true;
-    const cached = peekThumbnail(exercise.clipId, sex, theme);
-    if (cached) {
-      setThumb(cached);
-      return;
-    }
-    requestThumbnail(exercise.clipId, sex, theme).then((url) => {
-      if (alive && url) setThumb(url);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [visible, exercise.clipId, sex, theme]);
+  const handlePrefetch = () => prefetchClip(exercise.clipId, sex);
 
   if (compact) {
     return (
       <button
-        ref={ref}
         type="button"
+        onMouseEnter={handlePrefetch}
+        onTouchStart={handlePrefetch}
         onClick={() => onOpen(exercise)}
         className="group flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5 p-1.5 sm:pr-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--support)] hover:-translate-y-0.5 transition text-left"
       >
-        <div className="w-full sm:w-16 aspect-[4/3] sm:h-12 rounded-lg overflow-hidden stage-surface border border-[var(--border)] shrink-0 relative">
-          {thumb ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={thumb} alt={exercise.name} className="w-full h-full object-cover" />
-          ) : (
-            <div className="w-full h-full animate-pulse bg-[var(--surface-subtle)]" />
-          )}
+        <div className="w-full sm:w-16 aspect-[4/3] sm:h-12 rounded-lg overflow-hidden stage-surface border border-[var(--border)] shrink-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={thumbUrl}
+            alt={exercise.name}
+            width={480}
+            height={360}
+            loading="lazy"
+            decoding="async"
+            className="w-full h-full object-contain"
+          />
         </div>
         <div className="min-w-0 px-1 sm:px-0">
           <div className="text-[11.5px] sm:text-xs font-semibold leading-snug text-[var(--text)] truncate">
@@ -87,25 +54,24 @@ export default function ExerciseCard({ exercise, sex, theme, onOpen, compact = f
 
   return (
     <button
-      ref={ref}
       type="button"
       data-exercise-id={exercise.id}
+      onMouseEnter={handlePrefetch}
+      onTouchStart={handlePrefetch}
       onClick={() => onOpen(exercise)}
       className="exercise-card group flex flex-col text-left rounded-2xl border border-[var(--border)] bg-[var(--surface)] overflow-hidden transition duration-200 hover:-translate-y-1 hover:border-[var(--border-glow)] hover:shadow-xl"
     >
       <div className="relative aspect-[4/3] w-full stage-surface border-b border-[var(--border)] overflow-hidden">
-        {thumb ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={thumb}
-            alt={`3D preview of ${exercise.name}`}
-            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          />
-        ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-          </div>
-        )}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={thumbUrl}
+          alt={`3D preview of ${exercise.name}`}
+          width={480}
+          height={360}
+          loading="lazy"
+          decoding="async"
+          className="w-full h-full object-contain transition-transform duration-300 group-hover:scale-[1.04]"
+        />
 
         <span
           className={`absolute top-2.5 left-2.5 inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full font-mono-ui text-[9.5px] font-semibold border backdrop-blur-md ${

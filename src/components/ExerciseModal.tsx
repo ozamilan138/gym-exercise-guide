@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ExercisePlayer, type Sex } from '@/lib/player';
 import { BASE_PATH, type ExerciseItem } from '@/data/exercises';
 import { CLIP_META } from '@/data/clipMeta';
+import { getThumbnailUrl } from '@/lib/thumbnails';
 import { X, ChevronLeft, ChevronRight, Play, Pause, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 interface ExerciseModalProps {
@@ -285,13 +286,19 @@ export default function ExerciseModal({
             {/* Live 3D Stage */}
             <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] overflow-hidden flex flex-col">
               <div className="relative aspect-[4/3] w-full stage-surface touch-none cursor-grab active:cursor-grabbing">
-                <canvas ref={canvasRef} className="w-full h-full block" />
+                {loading && activeClipId && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={getThumbnailUrl(activeClipId, sex)}
+                    alt={exercise.name}
+                    className="absolute inset-0 w-full h-full object-contain pointer-events-none"
+                  />
+                )}
+                <canvas ref={canvasRef} className="relative w-full h-full block" />
                 {loading && (
-                  <div className="absolute inset-0 grid place-items-center bg-[var(--stage-bg)]/75 backdrop-blur-sm">
-                    <div className="flex items-center gap-2 text-xs font-mono-ui text-[var(--text-secondary)]">
-                      <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
-                      Loading 3D animation…
-                    </div>
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 px-3 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/10 flex items-center gap-2 text-[11px] font-mono-ui text-neutral-100 pointer-events-none">
+                    <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
+                    Loading 3D…
                   </div>
                 )}
 
