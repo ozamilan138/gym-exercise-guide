@@ -30,7 +30,12 @@ create index if not exists workout_logs_user_date_idx
 create index if not exists workout_logs_user_exercise_idx
   on public.workout_logs (user_id, exercise_key, log_date desc);
 
--- Row Level Security: every user sees and edits only their own data.
+-- Ensure authenticated users can access these tables through the Data API (RLS restricts rows).
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.user_plans to authenticated;
+grant select, insert, update, delete on public.workout_logs to authenticated;
+
+-- Row Level Security: every user sees and edits only their own rows.
 alter table public.user_plans enable row level security;
 alter table public.workout_logs enable row level security;
 
@@ -40,13 +45,18 @@ drop policy if exists "Users update own plan" on public.user_plans;
 drop policy if exists "Users delete own plan" on public.user_plans;
 
 create policy "Users read own plan"
-  on public.user_plans for select using (auth.uid() = user_id);
+  on public.user_plans for select to authenticated
+  using ((select auth.uid()) = user_id);
 create policy "Users insert own plan"
-  on public.user_plans for insert with check (auth.uid() = user_id);
+  on public.user_plans for insert to authenticated
+  with check ((select auth.uid()) = user_id);
 create policy "Users update own plan"
-  on public.user_plans for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  on public.user_plans for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 create policy "Users delete own plan"
-  on public.user_plans for delete using (auth.uid() = user_id);
+  on public.user_plans for delete to authenticated
+  using ((select auth.uid()) = user_id);
 
 drop policy if exists "Users read own logs" on public.workout_logs;
 drop policy if exists "Users insert own logs" on public.workout_logs;
@@ -54,10 +64,15 @@ drop policy if exists "Users update own logs" on public.workout_logs;
 drop policy if exists "Users delete own logs" on public.workout_logs;
 
 create policy "Users read own logs"
-  on public.workout_logs for select using (auth.uid() = user_id);
+  on public.workout_logs for select to authenticated
+  using ((select auth.uid()) = user_id);
 create policy "Users insert own logs"
-  on public.workout_logs for insert with check (auth.uid() = user_id);
+  on public.workout_logs for insert to authenticated
+  with check ((select auth.uid()) = user_id);
 create policy "Users update own logs"
-  on public.workout_logs for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
+  on public.workout_logs for update to authenticated
+  using ((select auth.uid()) = user_id)
+  with check ((select auth.uid()) = user_id);
 create policy "Users delete own logs"
-  on public.workout_logs for delete using (auth.uid() = user_id);
+  on public.workout_logs for delete to authenticated
+  using ((select auth.uid()) = user_id);
