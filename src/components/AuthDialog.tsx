@@ -2,56 +2,109 @@
 
 import { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, Cloud, LogOut, Mail, ArrowLeft, CheckCircle2 } from 'lucide-react';
+import { X, Cloud, LogOut, Mail, Lock, ArrowLeft, CheckCircle2 } from 'lucide-react';
 import { getSupabase, isSupabaseConfigured } from '@/lib/supabase';
+import type { AuthMode } from '@/hooks/useTracker';
 
 interface AuthDialogProps {
   open: boolean;
+  mode: AuthMode;
   userEmail: string | null;
   reason?: string | null;
+  onModeChange: (mode: AuthMode) => void;
   onClose: () => void;
   onSignedOut: () => void;
 }
 
-export default function AuthDialog({ open, userEmail, reason, onClose, onSignedOut }: AuthDialogProps) {
-  const [sent, setSent] = useState(false);
+export default function AuthDialog({
+  open,
+  mode,
+  userEmail,
+  reason,
+  onModeChange,
+  onClose,
+  onSignedOut,
+}: AuthDialogProps) {
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) {
       setError(null);
-      setSent(false);
+      setMessage(null);
+      setPassword('');
+      setConfirmPassword('');
     }
   }, [open]);
 
-  const sendLink = async (targetEmail: string) => {
+  const switchMode = (next: AuthMode) => {
+    onModeChange(next);
+    setError(null);
+    setMessage(null);
+  };
+
+  const handleAuthSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
     const supabase = getSupabase();
     if (!supabase) return;
     setBusy(true);
     setError(null);
+    setMessage(null);
+
     try {
       const redirectTo = typeof window !== 'undefined' ? window.location.origin : undefined;
-      const { error: err } = await supabase.auth.signInWithOtp({
-        email: targetEmail.trim(),
-        options: {
-          shouldCreateUser: true,
-          emailRedirectTo: redirectTo,
-        },
-      });
-      if (err) throw err;
-      setSent(true);
+
+      if (mode === 'signin') {
+        const { error: err } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (err) throw err;
+        onClose();
+      } else if (mode === 'signup') {
+        const { data, error: err } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+          options: { emailRedirectTo: redirectTo },
+        });
+        if (err) throw err;
+        if (data.session) {
+          onClose();
+        } else {
+          setMessage(`Confirmation email sent to ${email.trim()}. Click the button in your email to activate and sign in.`);
+        }
+      } else if (mode === 'forgot') {
+        const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+          redirectTo,
+        });
+        if (err) throw err;
+        setMessage(`Password reset link sent to ${email.trim()}. Check your inbox.`);
+      } else if (mode === 'recovery') {
+        if (password.length < 6) {
+          setError('Password must be at least 6 characters.');
+          setBusy(false);
+          return;
+        }
+        if (password !== confirmPassword) {
+          setError('Passwords do not match.');
+          setBusy(false);
+          return;
+        }
+        const { error: err } = await supabase.auth.updateUser({ password });
+        if (err) throw err;
+        setPassword('');
+        setConfirmPassword('');
+        onClose();
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send link. Try again.');
+      setError(err instanceof Error ? err.message : 'Request failed. Please try again.');
     } finally {
       setBusy(false);
     }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await sendLink(email);
   };
 
   const handleSignOut = async () => {
@@ -60,10 +113,20 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
     setBusy(true);
     await supabase.auth.signOut();
     setBusy(false);
-    setSent(false);
     onSignedOut();
     onClose();
   };
+
+  const title =
+    mode === 'recovery'
+      ? 'Set new password'
+      : mode === 'forgot'
+        ? 'Reset password'
+        : userEmail
+          ? 'Account'
+          : mode === 'signup'
+            ? 'Create account'
+            : 'Sign in';
 
   return (
     <AnimatePresence>
@@ -92,9 +155,7 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
                 <Cloud className="w-4 h-4 text-[var(--accent)]" />
-                <h2 className="font-display text-lg font-bold tracking-tight">
-                  {userEmail ? 'Account' : 'Sign in'}
-                </h2>
+                <h2 className="font-display text-lg font-bold tracking-tight">{title}</h2>
               </div>
               <button
                 type="button"
@@ -116,6 +177,46 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
                   to enable sign-in and saving.
                 </p>
               </div>
+            ) : mode === 'recovery' ? (
+              <form onSubmit={handleAuthSubmit} className="space-y-3">
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Choose a new password for your account.
+                </p>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="New password (min 6 chars)"
+                    autoComplete="new-password"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    placeholder="Confirm new password"
+                    autoComplete="new-password"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+                {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
+                >
+                  {busy ? 'Updating…' : 'Update password'}
+                </button>
+              </form>
             ) : userEmail ? (
               <div className="space-y-4">
                 <div className="p-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-sm">
@@ -134,50 +235,11 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
                   <span>Sign out</span>
                 </button>
               </div>
-            ) : sent ? (
-              <div className="space-y-4">
-                <div className="p-3.5 rounded-xl bg-[var(--good-soft)] border border-[var(--good)]/30 flex items-start gap-2.5 text-xs text-[var(--good)] leading-relaxed">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold mb-0.5">Check your email</p>
-                    <p>
-                      We sent a sign-in link to <strong className="break-all">{email.trim()}</strong>. Click{' '}
-                      <strong>Sign in</strong> in the email to finish automatically.
-                    </p>
-                  </div>
-                </div>
-
-                {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
-
-                <div className="flex items-center justify-between text-xs pt-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSent(false);
-                      setError(null);
-                    }}
-                    className="inline-flex items-center gap-1 text-[var(--text-muted)] hover:text-[var(--text)]"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" />
-                    <span>Change email</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => sendLink(email)}
-                    className="text-[var(--accent-text)] hover:underline disabled:opacity-50"
-                  >
-                    {busy ? 'Sending…' : 'Resend link'}
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmit} className="space-y-3">
-                {reason && (
-                  <p className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-glow)] text-xs text-[var(--accent-text)] leading-relaxed">
-                    {reason}
-                  </p>
-                )}
+            ) : mode === 'forgot' ? (
+              <form onSubmit={handleAuthSubmit} className="space-y-3">
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
+                  Enter your email and we will send you a link to reset your password.
+                </p>
 
                 <div className="relative">
                   <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -193,18 +255,117 @@ export default function AuthDialog({ open, userEmail, reason, onClose, onSignedO
                 </div>
 
                 {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
+                {message && (
+                  <div className="p-3 rounded-xl bg-[var(--good-soft)] border border-[var(--good)]/30 flex items-start gap-2 text-xs text-[var(--good)] leading-relaxed">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{message}</span>
+                  </div>
+                )}
 
                 <button
                   type="submit"
                   disabled={busy}
                   className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
                 >
-                  {busy ? 'Sending link…' : 'Send sign-in link'}
+                  {busy ? 'Sending link…' : 'Send reset link'}
                 </button>
 
-                <p className="text-[11px] text-[var(--text-muted)] text-center">
-                  No password needed. Works for both sign-in and new accounts.
-                </p>
+                <button
+                  type="button"
+                  onClick={() => switchMode('signin')}
+                  className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] pt-1"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Back to sign in</span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleAuthSubmit} className="space-y-3">
+                {reason && (
+                  <p className="px-3 py-2 rounded-xl bg-[var(--accent-soft)] border border-[var(--border-glow)] text-xs text-[var(--accent-text)] leading-relaxed">
+                    {reason}
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className={`h-8 rounded-lg transition ${
+                      mode === 'signin'
+                        ? 'bg-[var(--text)] text-[var(--bg)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signup')}
+                    className={`h-8 rounded-lg transition ${
+                      mode === 'signup'
+                        ? 'bg-[var(--text)] text-[var(--bg)]'
+                        : 'text-[var(--text-secondary)]'
+                    }`}
+                  >
+                    Create account
+                  </button>
+                </div>
+
+                <div className="relative">
+                  <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="Email"
+                    autoComplete="email"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Password (min 6 chars)"
+                    autoComplete={mode === 'signin' ? 'current-password' : 'new-password'}
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]"
+                  />
+                </div>
+
+                {mode === 'signin' && (
+                  <div className="flex justify-end -mt-1">
+                    <button
+                      type="button"
+                      onClick={() => switchMode('forgot')}
+                      className="text-xs text-[var(--accent-text)] hover:underline"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+
+                {error && <p className="text-xs text-[var(--bad)]">{error}</p>}
+                {message && (
+                  <div className="p-3 rounded-xl bg-[var(--good-soft)] border border-[var(--good)]/30 flex items-start gap-2 text-xs text-[var(--good)] leading-relaxed">
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{message}</span>
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={busy}
+                  className="w-full h-10 rounded-xl bg-[var(--accent)] text-white text-sm font-semibold hover:opacity-90 disabled:opacity-60 transition"
+                >
+                  {busy ? 'Please wait…' : mode === 'signin' ? 'Sign in' : 'Create account'}
+                </button>
               </form>
             )}
           </motion.div>

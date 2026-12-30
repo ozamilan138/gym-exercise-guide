@@ -29,6 +29,8 @@ const PENDING_LOG_KEY = 'eightgates-pending-log';
 
 type PendingAction = (uid: string, latestLogs: WorkoutLog[]) => Promise<void>;
 
+export type AuthMode = 'signin' | 'signup' | 'forgot' | 'recovery';
+
 export interface TrackerController {
   userId: string | null;
   userEmail: string | null;
@@ -38,8 +40,10 @@ export interface TrackerController {
   syncing: boolean;
   saveError: string | null;
   authOpen: boolean;
+  authMode: AuthMode;
   authReason: string | null;
-  openAuth: (reason?: string | null) => void;
+  setAuthMode: (mode: AuthMode) => void;
+  openAuth: (reason?: string | null, mode?: AuthMode) => void;
   closeAuth: () => void;
   requireAuth: (reason: string, action?: PendingAction) => boolean;
   handleSignedOut: () => void;
@@ -67,6 +71,7 @@ export function useTracker(): TrackerController {
   const [syncing, setSyncing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [authReason, setAuthReason] = useState<string | null>(null);
 
   const pendingActionRef = useRef<PendingAction | null>(null);
@@ -143,7 +148,12 @@ export function useTracker(): TrackerController {
       handleSession(s?.user?.id ?? null, s?.user?.email ?? null);
     });
 
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setAuthMode('recovery');
+        setAuthReason(null);
+        setAuthOpen(true);
+      }
       handleSession(session?.user?.id ?? null, session?.user?.email ?? null);
     });
 
@@ -153,8 +163,9 @@ export function useTracker(): TrackerController {
     };
   }, [resetLocalView]);
 
-  const openAuth = useCallback((reason: string | null = null) => {
+  const openAuth = useCallback((reason: string | null = null, mode: AuthMode = 'signin') => {
     pendingActionRef.current = null;
+    setAuthMode(mode);
     setAuthReason(reason);
     setAuthOpen(true);
   }, []);
@@ -162,12 +173,14 @@ export function useTracker(): TrackerController {
   const closeAuth = useCallback(() => {
     setAuthOpen(false);
     setAuthReason(null);
+    setAuthMode('signin');
   }, []);
 
   const requireAuth = useCallback(
     (reason: string, action?: PendingAction) => {
       if (userId) return true;
       pendingActionRef.current = action ?? null;
+      setAuthMode('signin');
       setAuthReason(reason);
       setAuthOpen(true);
       return false;
@@ -285,7 +298,9 @@ export function useTracker(): TrackerController {
     syncing,
     saveError,
     authOpen,
+    authMode,
     authReason,
+    setAuthMode,
     openAuth,
     closeAuth,
     requireAuth,

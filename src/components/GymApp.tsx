@@ -472,8 +472,10 @@ export default function GymApp() {
 
       <AuthDialog
         open={tracker.authOpen}
+        mode={tracker.authMode}
         userEmail={tracker.userEmail}
         reason={tracker.authReason}
+        onModeChange={tracker.setAuthMode}
         onClose={tracker.closeAuth}
         onSignedOut={tracker.handleSignedOut}
       />
