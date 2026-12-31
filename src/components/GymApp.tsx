@@ -132,9 +132,9 @@ export default function GymApp() {
         if (!cfg) return;
         gsap.fromTo(
           dot,
-          { y: 20, x: 0, opacity: 0, scale: 0.7 },
+          { y: 12, x: 0, opacity: 0, scale: 0.7 },
           {
-            y: -320,
+            y: -380,
             x: cfg.drift,
             opacity: 0.92,
             scale: 1.15,
@@ -143,7 +143,7 @@ export default function GymApp() {
             ease: 'power1.out',
             repeat: -1,
             onRepeat: () => {
-              gsap.set(dot, { y: 20, x: 0, opacity: 0 });
+              gsap.set(dot, { y: 12, x: 0, opacity: 0 });
             },
           }
         );
@@ -367,80 +367,95 @@ export default function GymApp() {
           />
         ) : (
         <>
-        {/* Simplified Product-First Hero */}
-        <section id="top" className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-10 sm:pt-14 pb-10">
-          <div className="grid grid-cols-1 lg:grid-cols-[0.9fr_1.1fr] gap-8 lg:gap-12 items-center">
-            <div>
-              <h1 className="hero-anim font-display text-4xl sm:text-5xl lg:text-[56px] font-bold tracking-tight leading-[1.03] mb-4">
-                <span className="block">
-                  <DecryptedText text="Lift right." speed={42} />
-                </span>
-                <span className="block hero-gradient-text">
-                  <DecryptedText text="Every rep." speed={34} />
-                </span>
-              </h1>
-
-              <p className="hero-anim text-[15.5px] sm:text-lg text-[var(--text-secondary)] leading-relaxed max-w-md mb-7">
-                Check exercise form in 3D and see the target muscles. Save sets, reps, and weight each day.
-              </p>
-
-              <Magnetic strength={0.3}>
-                <a
-                  href="#routine"
-                  className="hero-anim inline-flex items-center gap-2 h-11 px-5 rounded-full bg-[var(--accent)] text-white text-sm font-semibold shadow-lg shadow-[var(--accent)]/25"
-                >
-                  <span>Browse exercises</span>
-                  <ArrowDown className="w-4 h-4" />
-                </a>
-              </Magnetic>
+        {/* Option 3: Centered Monumental Hero (no card box) */}
+        <section
+          id="top"
+          className="relative w-full min-h-[540px] sm:min-h-[640px] flex flex-col items-center justify-end text-center overflow-hidden px-4 sm:px-6 pt-12 pb-16 sm:pb-20 mb-4 bg-[#08090c]"
+        >
+          {/* Centered tall artwork fading seamlessly into the page */}
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+            <div
+              ref={heroGlowRef}
+              aria-hidden="true"
+              className="absolute top-[16%] w-[360px] sm:w-[440px] h-[360px] sm:h-[440px] rounded-full blur-[110px]"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(255,77,61,0.45) 0%, rgba(245,166,35,0.16) 45%, transparent 72%)',
+              }}
+            />
+            <div
+              className="relative w-full max-w-[780px] h-full"
+              style={{
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 62% 78% at 50% 42%, #000 35%, rgba(0,0,0,0.45) 68%, transparent 98%)',
+                maskImage:
+                  'radial-gradient(ellipse 62% 78% at 50% 42%, #000 35%, rgba(0,0,0,0.45) 68%, transparent 98%)',
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
+                alt="Eight glowing red-amber energy gates down the spine"
+                fetchPriority="high"
+                className="w-full h-full object-cover object-top opacity-82"
+              />
             </div>
 
-            <div className="hero-anim">
-              <div className="relative h-[340px] sm:h-[410px] rounded-3xl border border-[var(--border-strong)] bg-[#08090c] overflow-hidden shadow-2xl">
-                <div
-                  ref={heroGlowRef}
-                  aria-hidden="true"
-                  className="pointer-events-none absolute -inset-6 rounded-full blur-3xl z-0"
+            {/* Rising sparkles around the spine */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+              {HERO_SPARKLES.map((em, i) => (
+                <span
+                  key={i}
+                  className="hero-ember-dot absolute bottom-8 rounded-full opacity-0 will-change-transform"
                   style={{
-                    background:
-                      'radial-gradient(circle at 50% 55%, rgba(255,77,61,0.45) 0%, rgba(245,166,35,0.18) 38%, transparent 72%)',
+                    left: em.left,
+                    width: em.size,
+                    height: em.size,
+                    background: i % 2 === 0 ? '#ff6a4d' : '#fbbf4f',
+                    boxShadow: '0 0 8px #ff4d3d',
                   }}
                 />
-                <div className="relative z-[1] w-full h-full">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
-                    alt="Eight glowing red-amber energy gates down the spine"
-                    fetchPriority="high"
-                    className="w-full h-full object-cover object-center"
-                  />
-                </div>
-                <div className="pointer-events-none absolute inset-0 z-[2] overflow-hidden" aria-hidden="true">
-                  {HERO_SPARKLES.map((em, i) => (
-                    <span
-                      key={i}
-                      className="hero-ember-dot absolute bottom-0 rounded-full will-change-transform"
-                      style={{
-                        left: em.left,
-                        width: em.size,
-                        height: em.size,
-                        background: i % 2 === 0 ? '#ff6a4d' : '#fbbf4f',
-                        boxShadow: '0 0 8px #ff4d3d',
-                      }}
-                    />
-                  ))}
-                </div>
-                <div className="pointer-events-none absolute inset-0 z-[3] bg-gradient-to-t from-[#08090c]/80 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-5 right-5 z-[4] flex items-center justify-between text-xs">
-                  <span className="font-mono-ui uppercase tracking-widest text-neutral-200">
-                    Eight Inner Gates
-                  </span>
-                  <span className="px-2.5 py-1 rounded-full bg-black/55 backdrop-blur-md border border-white/15 font-mono-ui text-[10.5px] text-[#ff8275]">
-                    25+ 3D Exercises
-                  </span>
-                </div>
-              </div>
+              ))}
             </div>
+
+            {/* Soft bottom vignette keeping hero copy readable in both themes */}
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'linear-gradient(to top, #08090c 0%, rgba(8,9,12,0.5) 34%, transparent 64%)',
+              }}
+            />
+          </div>
+
+          {/* Centered hero copy */}
+          <div className="relative z-10 max-w-2xl mx-auto">
+            <div className="hero-anim inline-flex items-center gap-2 text-[11px] font-mono-ui uppercase tracking-[0.26em] text-amber-300/90 mb-3">
+              <span>25+ 3D Exercises</span>
+            </div>
+
+            <h1 className="hero-anim font-display text-[44px] sm:text-6xl lg:text-[74px] font-bold tracking-tight leading-[0.98] text-white mb-4">
+              <span className="inline-block mr-2.5 sm:mr-3.5">
+                <DecryptedText text="Lift right." speed={42} />
+              </span>
+              <span className="inline-block hero-gradient-text">
+                <DecryptedText text="Every rep." speed={34} />
+              </span>
+            </h1>
+
+            <p className="hero-anim text-[15.5px] sm:text-lg text-neutral-300 leading-relaxed max-w-md mx-auto mb-7">
+              Check exercise form in 3D and see the target muscles. Save sets, reps, and weight each day.
+            </p>
+
+            <Magnetic strength={0.3}>
+              <a
+                href="#routine"
+                className="hero-anim inline-flex items-center gap-2 h-12 px-7 rounded-full bg-[var(--accent)] text-white text-sm font-semibold shadow-[0_12px_36px_-10px_rgba(255,77,61,0.75)]"
+              >
+                <span>Browse exercises</span>
+                <ArrowDown className="w-4 h-4" />
+              </a>
+            </Magnetic>
           </div>
         </section>
 
