@@ -16,7 +16,7 @@ interface ProfileDialogProps {
 }
 
 export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }: ProfileDialogProps) {
-  const { userEmail, logs, plan, unit, syncing, savePlan, handleSignedOut } = tracker;
+  const { userEmail, logs, plan, unit, defaultSets, syncing, savePlan, handleSignedOut } = tracker;
   const { canInstall, isInstalled, isIos, promptInstall } = usePwaInstall();
   const [busy, setBusy] = useState(false);
 
@@ -129,22 +129,44 @@ export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }:
               </div>
             </div>
 
-            {/* Weight unit setting */}
-            <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-              <span className="text-xs font-medium text-[var(--text-secondary)]">Weight unit</span>
-              <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
-                {(['kg', 'lb'] as WeightUnit[]).map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    onClick={() => handleUnitChange(u)}
-                    className={`px-3 h-7 rounded-full transition ${
-                      unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {u}
-                  </button>
-                ))}
+            {/* Weight unit & Default sets settings */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">Weight unit</span>
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
+                  {(['kg', 'lb'] as WeightUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => handleUnitChange(u)}
+                      className={`px-3 h-7 rounded-full transition ${
+                        unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+                <span className="text-xs font-medium text-[var(--text-secondary)]">Default sets</span>
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
+                  {[2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        if (n !== defaultSets) savePlan(plan, unit, n);
+                      }}
+                      className={`w-7 h-7 rounded-full transition ${
+                        defaultSets === n ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 

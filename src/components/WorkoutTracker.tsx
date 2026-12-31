@@ -15,6 +15,8 @@ import {
   RotateCcw,
   Cloud,
   Calendar,
+  Sparkles,
+  BarChart3,
 } from 'lucide-react';
 import {
   ALL_TRACKABLE_EXERCISES,
@@ -35,8 +37,16 @@ import {
 import type { ExerciseItem } from '@/data/exercises';
 import { getThumbnailUrl } from '@/lib/thumbnails';
 import { getExerciseHistory } from '@/lib/trackerStore';
+import {
+  fetchAiCoachSuggestion,
+  formatWeight,
+  getLocalCoachSuggestion,
+  getShortDate,
+  type CoachSuggestion,
+} from '@/lib/coach';
 import type { TrackerController } from '@/hooks/useTracker';
 import WorkoutCalendar from '@/components/WorkoutCalendar';
+import DailySummaryPopup from '@/components/DailySummaryPopup';
 
 interface WorkoutTrackerProps {
   tracker: TrackerController;
@@ -55,6 +65,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
     userId,
     plan,
     unit,
+    defaultSets,
     logs,
     syncing,
     saveError,
@@ -64,7 +75,6 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
     saveLog,
     deleteLog,
     getTodayLog,
-    getPreviousLog,
   } = tracker;
 
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
@@ -74,6 +84,9 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [mobileCalOpen, setMobileCalOpen] = useState(false);
+  const [popupOpen, setPopupOpen] = useState(true);
+  const [aiSuggestions, setAiSuggestions] = useState<Record<string, CoachSuggestion>>({});
+  const [aiLoading, setAiLoading] = useState<Record<string, boolean>>({});
   const [hydrated, setHydrated] = useState(false);
 
   const [pickId, setPickId] = useState<string>(ALL_TRACKABLE_EXERCISES[0]?.id ?? '');
@@ -93,6 +106,13 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
     setDrafts({});
   }, [selectedDate, activeDay]);
 
+  const getPriorLogs = (exerciseKey: string): WorkoutLog[] => {
+    return logs
+      .filter((l) => l.exercise_key === exerciseKey && l.log_date < selectedDate)
+      .sort((a, b) => (a.log_date < b.log_date ? 1 : a.log_date > b.log_date ? -1 : 0))
+      .slice(0, 6);
+  };
+
   const getDraft = (item: PlannedExercise): RowDraft => {
     if (drafts[item.id]) return drafts[item.id];
     const todayEntry = getTodayLog(item.id, selectedDate);
@@ -103,7 +123,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
         reps: String(todayEntry.reps),
       };
     }
-    const prev = getPreviousLog(item.id, selectedDate);
+    const prev = getPriorLogs(item.id)[0] ?? null;
     if (prev) {
       return {
         weight: String(prev.weight),
@@ -111,7 +131,36 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
         reps: String(prev.reps),
       };
     }
-    return { weight: '', sets: '3', reps: '10' };
+    return { weight: '', sets: String(defaultSets), reps: '10' };
+  };
+
+  const handleDefaultSetsChange = (nextSets: number) => {
+    if (nextSets === defaultSets) return;
+    setDrafts({});
+    setAiSuggestions({});
+    savePlan(plan, unit, nextSets);
+  };
+
+  const handleApplySuggestion = (item: PlannedExercise, suggestion: CoachSuggestion) => {
+    setDrafts((prev) => ({
+      ...prev,
+      [item.id]: {
+        weight: String(suggestion.targetWeight),
+        sets: String(suggestion.targetSets),
+        reps: String(suggestion.targetReps),
+      },
+    }));
+  };
+
+  const handleAskAiCoach = async (item: PlannedExercise) => {
+    const prior = getPriorLogs(item.id);
+    if (!prior.length) return;
+    setAiLoading((prev) => ({ ...prev, [item.id]: true }));
+    const res = await fetchAiCoachSuggestion(item.name, prior, unit, defaultSets);
+    setAiLoading((prev) => ({ ...prev, [item.id]: false }));
+    if (res) {
+      setAiSuggestions((prev) => ({ ...prev, [item.id]: res }));
+    }
   };
 
   const updateDraft = (id: string, field: keyof RowDraft, value: string, base: RowDraft) => {
@@ -129,7 +178,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
       exerciseKey: item.id,
       exerciseName: item.name,
       weight: Number(d.weight || 0),
-      sets: Number(d.sets || 3),
+      sets: Number(d.sets || defaultSets),
       reps: Number(d.reps || 10),
     });
     if (ok) {
@@ -272,43 +321,66 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
               />
             </div>
 
-            <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
-              <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
-                {(['kg', 'lb'] as WeightUnit[]).map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    onClick={() => handleUnitToggle(u)}
-                    className={`px-2.5 h-7 rounded-full transition ${
-                      unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
-                    }`}
-                  >
-                    {u}
-                  </button>
-                ))}
+            <div className="pt-2 border-t border-[var(--border)] space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-ui uppercase tracking-wider text-[10px] text-[var(--text-muted)]">
+                  Default sets
+                </span>
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
+                  {[2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => handleDefaultSetsChange(n)}
+                      aria-label={`Default ${n} sets`}
+                      className={`w-7 h-7 rounded-full transition ${
+                        defaultSets === n ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <button
-                type="button"
-                onClick={() => {
-                  if (userId && onOpenProfile) onOpenProfile();
-                  else openAuth(null);
-                }}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
-              >
-                {userId ? (
-                  <>
-                    <span className={`w-1.5 h-1.5 rounded-full ${syncing ? 'bg-[var(--support)] animate-pulse' : 'bg-[var(--good)]'}`} />
-                    <Cloud className="w-3.5 h-3.5" />
-                    <span>{syncing ? 'Syncing…' : 'Synced'}</span>
-                  </>
-                ) : (
-                  <>
-                    <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    <span>Sign in</span>
-                  </>
-                )}
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--bg)] text-xs font-medium">
+                  {(['kg', 'lb'] as WeightUnit[]).map((u) => (
+                    <button
+                      key={u}
+                      type="button"
+                      onClick={() => handleUnitToggle(u)}
+                      className={`px-2.5 h-7 rounded-full transition ${
+                        unit === u ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {u}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (userId && onOpenProfile) onOpenProfile();
+                    else openAuth(null);
+                  }}
+                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] transition"
+                >
+                  {userId ? (
+                    <>
+                      <span className={`w-1.5 h-1.5 rounded-full ${syncing ? 'bg-[var(--support)] animate-pulse' : 'bg-[var(--good)]'}`} />
+                      <Cloud className="w-3.5 h-3.5" />
+                      <span>{syncing ? 'Syncing…' : 'Synced'}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Cloud className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <span>Sign in</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </div>
         </aside>
@@ -433,8 +505,18 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={() => setPopupOpen(true)}
+                aria-label="Open daily summary"
+                className="inline-flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full border border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)] text-xs font-semibold transition hover:opacity-90"
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Summary</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setShowAllHistory((v) => !v)}
-                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full border text-xs font-medium transition ${
                   showAllHistory
                     ? 'border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)]'
                     : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
@@ -452,7 +534,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                   }
                   setEditing((v) => !v);
                 }}
-                className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full border text-xs font-medium transition ${
+                className={`inline-flex items-center gap-1.5 h-9 sm:h-8 px-3 rounded-full border text-xs font-medium transition ${
                   editing
                     ? 'border-[var(--border-glow)] bg-[var(--accent)] text-white'
                     : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)]'
@@ -567,12 +649,17 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
             <div className="space-y-2.5">
               {dayPlan.items.map((item, idx) => {
                 const savedToday = getTodayLog(item.id, selectedDate);
-                const prevLog = getPreviousLog(item.id, selectedDate);
+                const priorLogs = getPriorLogs(item.id);
+                const prevLog = priorLogs[0] ?? null;
                 const draft = getDraft(item);
                 const isDirty = Boolean(drafts[item.id]);
                 const isSaved = Boolean(savedToday) && !isDirty;
                 const historyOpen = Boolean(expandedHistory[item.id]);
                 const linkedExercise = findExerciseByPlanned(item);
+                const coachSuggestion =
+                  aiSuggestions[item.id] ??
+                  getLocalCoachSuggestion(item.name, priorLogs, unit, defaultSets);
+                const isAskingAi = Boolean(aiLoading[item.id]);
 
                 return (
                   <div
@@ -617,12 +704,28 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                               {item.label}
                             </span>
                           </div>
-                          <div className="text-[11px] text-[var(--text-muted)] font-mono-ui mt-0.5">
-                            {savedToday
-                              ? `Saved: ${savedToday.weight} ${savedToday.unit} · ${savedToday.sets}×${savedToday.reps}`
-                              : prevLog
-                                ? `Last: ${prevLog.weight} ${prevLog.unit} · ${prevLog.sets}×${prevLog.reps}`
-                                : 'Not logged yet'}
+                          <div className="text-[11px] text-[var(--text-muted)] font-mono-ui mt-0.5 leading-snug">
+                            {savedToday && prevLog ? (
+                              <>
+                                <span className="text-[var(--good)]">
+                                  Today: {savedToday.weight} {savedToday.unit} · {savedToday.sets}×{savedToday.reps}
+                                </span>
+                                <span className="mx-1.5 opacity-40">|</span>
+                                <span>
+                                  Last: {prevLog.weight} {prevLog.unit} · {prevLog.sets}×{prevLog.reps} ({getShortDate(prevLog.log_date)})
+                                </span>
+                              </>
+                            ) : savedToday ? (
+                              <span className="text-[var(--good)]">
+                                Saved: {savedToday.weight} {savedToday.unit} · {savedToday.sets}×{savedToday.reps}
+                              </span>
+                            ) : prevLog ? (
+                              <span>
+                                Last: <strong className="text-[var(--text-secondary)]">{prevLog.weight} {prevLog.unit} · {prevLog.sets}×{prevLog.reps}</strong> ({getShortDate(prevLog.log_date)})
+                              </span>
+                            ) : (
+                              <span>Not logged yet · default {defaultSets} sets</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -736,6 +839,44 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
                       )}
                     </div>
 
+                    {!editing && coachSuggestion && (
+                      <div className="mt-2.5 pt-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] font-mono-ui text-[10px] font-semibold shrink-0">
+                            <Sparkles className="w-2.5 h-2.5" />
+                            <span>{coachSuggestion.source === 'ai' ? 'AI' : 'Next'}</span>
+                          </span>
+                          <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug min-w-0">
+                            <strong className="text-[var(--text)] font-mono-ui">
+                              {formatWeight(coachSuggestion.targetWeight)} {unit} · {coachSuggestion.targetSets}×{coachSuggestion.targetReps}
+                            </strong>{' '}
+                            <span>{coachSuggestion.tip}</span>
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleApplySuggestion(item, coachSuggestion)}
+                            className="h-8 sm:h-7 px-2.5 rounded-lg border border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-semibold hover:opacity-90 transition"
+                          >
+                            Use
+                          </button>
+                          {userId && (
+                            <button
+                              type="button"
+                              disabled={isAskingAi}
+                              onClick={() => handleAskAiCoach(item)}
+                              aria-label={`Ask AI coach for ${item.name}`}
+                              className="h-8 sm:h-7 px-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text-secondary)] hover:text-[var(--text)] text-[11px] font-medium transition disabled:opacity-50"
+                            >
+                              {isAskingAi ? '…' : 'AI tip'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
                     {historyOpen && !editing && (
                       <div className="mt-3 pt-3 border-t border-[var(--border)] space-y-1.5">
                         {getExerciseHistory(logs, item.id).length === 0 ? (
@@ -774,6 +915,27 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
 
           {editing && (
             <div className="mt-5 p-4 rounded-2xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] space-y-3">
+              <div className="flex items-center justify-between gap-3 pb-3 border-b border-[var(--border)]">
+                <div>
+                  <div className="text-xs font-semibold text-[var(--text)]">Default sets</div>
+                  <div className="text-[11px] text-[var(--text-muted)]">Used for new exercises and coach targets.</div>
+                </div>
+                <div className="inline-flex p-0.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-semibold">
+                  {[2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => handleDefaultSetsChange(n)}
+                      className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full transition ${
+                        defaultSets === n ? 'bg-[var(--text)] text-[var(--bg)]' : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div className="flex flex-col sm:flex-row gap-2">
                 <select
                   value={pickId}
@@ -829,6 +991,15 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
           )}
         </div>
       </div>
+      <DailySummaryPopup
+        open={popupOpen}
+        selectedDate={selectedDate}
+        dayLabel={dayMeta.label}
+        dayPlan={dayPlan}
+        logs={logs}
+        unit={unit}
+        onClose={() => setPopupOpen(false)}
+      />
     </section>
   );
 }

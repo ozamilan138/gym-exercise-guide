@@ -4,6 +4,7 @@
 create table if not exists public.user_plans (
   user_id uuid primary key references auth.users(id) on delete cascade,
   unit text not null default 'kg' check (unit in ('kg', 'lb')),
+  default_sets integer not null default 2 check (default_sets >= 1 and default_sets <= 10),
   days jsonb not null,
   updated_at timestamptz not null default now()
 );

@@ -10,16 +10,25 @@ import { getSupabase } from '@/lib/supabase';
 const PLAN_STORAGE_KEY = 'eightgates-plan-v1';
 const LOGS_STORAGE_KEY = 'eightgates-logs-v1';
 const UNIT_STORAGE_KEY = 'eightgates-unit-v1';
+const DEFAULT_SETS_STORAGE_KEY = 'eightgates-default-sets-v1';
 
 export interface LocalTrackerState {
   plan: WeekPlan;
   unit: WeightUnit;
+  defaultSets: number;
   logs: WorkoutLog[];
+}
+
+function clampSets(value: unknown): number {
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return 2;
+  return Math.min(10, Math.max(1, n));
 }
 
 export function loadLocalState(): LocalTrackerState {
   let plan = buildDefaultPlan();
   let unit: WeightUnit = 'kg';
+  let defaultSets = 2;
   let logs: WorkoutLog[] = [];
 
   try {
@@ -39,6 +48,8 @@ export function loadLocalState(): LocalTrackerState {
     }
     const rawUnit = localStorage.getItem(UNIT_STORAGE_KEY);
     if (rawUnit === 'lb' || rawUnit === 'kg') unit = rawUnit;
+    const rawSets = localStorage.getItem(DEFAULT_SETS_STORAGE_KEY);
+    if (rawSets) defaultSets = clampSets(rawSets);
     const rawLogs = localStorage.getItem(LOGS_STORAGE_KEY);
     if (rawLogs) {
       const parsedLogs = JSON.parse(rawLogs);
@@ -48,13 +59,14 @@ export function loadLocalState(): LocalTrackerState {
     // Ignore storage read errors in restricted browsers
   }
 
-  return { plan, unit, logs };
+  return { plan, unit, defaultSets, logs };
 }
 
-export function saveLocalPlan(plan: WeekPlan, unit: WeightUnit) {
+export function saveLocalPlan(plan: WeekPlan, unit: WeightUnit, defaultSets = 2) {
   try {
     localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(plan));
     localStorage.setItem(UNIT_STORAGE_KEY, unit);
+    localStorage.setItem(DEFAULT_SETS_STORAGE_KEY, String(clampSets(defaultSets)));
   } catch {}
 }
 
@@ -69,6 +81,7 @@ export function clearLocalState() {
     localStorage.removeItem(PLAN_STORAGE_KEY);
     localStorage.removeItem(LOGS_STORAGE_KEY);
     localStorage.removeItem(UNIT_STORAGE_KEY);
+    localStorage.removeItem(DEFAULT_SETS_STORAGE_KEY);
   } catch {}
 }
 
@@ -115,7 +128,7 @@ export async function syncDownFromSupabase(
   if (!supabase) return local;
 
   const [planRes, logsRes] = await Promise.all([
-    supabase.from('user_plans').select('unit, days').eq('user_id', userId).maybeSingle(),
+    supabase.from('user_plans').select('unit, default_sets, days').eq('user_id', userId).maybeSingle(),
     supabase
       .from('workout_logs')
       .select('id, log_date, day_key, exercise_key, exercise_name, weight, sets, reps, unit, updated_at')
@@ -126,14 +139,22 @@ export async function syncDownFromSupabase(
 
   let nextPlan = local.plan;
   let nextUnit = local.unit;
+  let nextDefaultSets = clampSets(local.defaultSets);
   let nextLogs = local.logs;
 
   if (!planRes.error && planRes.data?.days) {
     nextPlan = planRes.data.days as WeekPlan;
     nextUnit = planRes.data.unit === 'lb' ? 'lb' : 'kg';
+    nextDefaultSets = clampSets(planRes.data.default_sets ?? 2);
   } else if (!planRes.error && !planRes.data) {
     await supabase.from('user_plans').upsert(
-      { user_id: userId, unit: local.unit, days: local.plan, updated_at: new Date().toISOString() },
+      {
+        user_id: userId,
+        unit: local.unit,
+        default_sets: nextDefaultSets,
+        days: local.plan,
+        updated_at: new Date().toISOString(),
+      },
       { onConflict: 'user_id' }
     );
   }
@@ -171,16 +192,27 @@ export async function syncDownFromSupabase(
     }
   }
 
-  saveLocalPlan(nextPlan, nextUnit);
+  saveLocalPlan(nextPlan, nextUnit, nextDefaultSets);
   saveLocalLogs(nextLogs);
-  return { plan: nextPlan, unit: nextUnit, logs: nextLogs };
+  return { plan: nextPlan, unit: nextUnit, defaultSets: nextDefaultSets, logs: nextLogs };
 }
 
-export async function pushPlanToSupabase(userId: string, plan: WeekPlan, unit: WeightUnit) {
+export async function pushPlanToSupabase(
+  userId: string,
+  plan: WeekPlan,
+  unit: WeightUnit,
+  defaultSets = 2
+) {
   const supabase = getSupabase();
   if (!supabase) return { error: null };
   const { error } = await supabase.from('user_plans').upsert(
-    { user_id: userId, unit, days: plan, updated_at: new Date().toISOString() },
+    {
+      user_id: userId,
+      unit,
+      default_sets: clampSets(defaultSets),
+      days: plan,
+      updated_at: new Date().toISOString(),
+    },
     { onConflict: 'user_id' }
   );
   return { error };

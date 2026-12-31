@@ -7,7 +7,7 @@ import Lenis from 'lenis';
 import { motion } from 'motion/react';
 import { Sun, Moon, ArrowDown, ChevronDown, User } from 'lucide-react';
 import { BASE_PATH, EXERCISES, GROUPS, WARMUPS, type ExerciseItem } from '@/data/exercises';
-import { ALL_TRACKABLE_EXERCISES } from '@/data/defaultSplit';
+import { ALL_TRACKABLE_EXERCISES, getTodayISO } from '@/data/defaultSplit';
 import { prefetchClip } from '@/lib/thumbnails';
 import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
@@ -548,8 +548,23 @@ export default function GymApp() {
         total={modalList.length}
         theme={theme}
         unit={tracker.unit}
+        defaultSets={tracker.defaultSets}
         todayLog={modalItem ? tracker.getTodayLog(modalItem.id) : null}
-        lastLog={modalItem ? tracker.getPreviousLog(modalItem.id) : null}
+        lastLog={
+          modalItem
+            ? tracker.logs
+                .filter((l) => l.exercise_key === modalItem.id && l.log_date < getTodayISO())
+                .sort((a, b) => (a.log_date < b.log_date ? 1 : -1))[0] ?? null
+            : null
+        }
+        priorLogs={
+          modalItem
+            ? tracker.logs
+                .filter((l) => l.exercise_key === modalItem.id && l.log_date < getTodayISO())
+                .sort((a, b) => (a.log_date < b.log_date ? 1 : -1))
+                .slice(0, 6)
+            : []
+        }
         onSaveLog={
           modalItem
             ? (weight, sets, reps) =>

@@ -36,6 +36,7 @@ export interface TrackerController {
   userEmail: string | null;
   plan: WeekPlan;
   unit: WeightUnit;
+  defaultSets: number;
   logs: WorkoutLog[];
   syncing: boolean;
   saveError: string | null;
@@ -47,7 +48,7 @@ export interface TrackerController {
   closeAuth: () => void;
   requireAuth: (reason: string, action?: PendingAction) => boolean;
   handleSignedOut: () => void;
-  savePlan: (nextPlan: WeekPlan, nextUnit: WeightUnit) => Promise<void>;
+  savePlan: (nextPlan: WeekPlan, nextUnit: WeightUnit, nextDefaultSets?: number) => Promise<void>;
   saveLog: (input: {
     logDate?: string;
     dayKey?: DayKey;
@@ -67,6 +68,7 @@ export function useTracker(): TrackerController {
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [plan, setPlan] = useState<WeekPlan>(() => buildDefaultPlan());
   const [unit, setUnit] = useState<WeightUnit>('kg');
+  const [defaultSets, setDefaultSets] = useState<number>(2);
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -81,6 +83,7 @@ export function useTracker(): TrackerController {
     setUserEmail(null);
     setPlan(buildDefaultPlan());
     setUnit('kg');
+    setDefaultSets(2);
     setLogs([]);
     setSaveError(null);
     clearLocalState();
@@ -106,11 +109,13 @@ export function useTracker(): TrackerController {
         const synced = await syncDownFromSupabase(uid, {
           plan: buildDefaultPlan(),
           unit: 'kg',
+          defaultSets: 2,
           logs: [],
         });
         if (!active) return;
         setPlan(synced.plan);
         setUnit(synced.unit);
+        setDefaultSets(synced.defaultSets);
         setLogs(synced.logs);
 
         const pending = pendingActionRef.current;
@@ -204,18 +209,20 @@ export function useTracker(): TrackerController {
   }, []);
 
   const savePlan = useCallback(
-    async (nextPlan: WeekPlan, nextUnit: WeightUnit) => {
+    async (nextPlan: WeekPlan, nextUnit: WeightUnit, nextDefaultSets?: number) => {
       if (!requireAuth('Sign in with your email to save your workout plan.')) return;
+      const setsToSave = Math.min(10, Math.max(1, Math.round(nextDefaultSets ?? defaultSets)));
       setPlan(nextPlan);
       setUnit(nextUnit);
-      saveLocalPlan(nextPlan, nextUnit);
+      setDefaultSets(setsToSave);
+      saveLocalPlan(nextPlan, nextUnit, setsToSave);
       setSyncing(true);
       setSaveError(null);
-      const { error } = await pushPlanToSupabase(userId!, nextPlan, nextUnit);
+      const { error } = await pushPlanToSupabase(userId!, nextPlan, nextUnit, setsToSave);
       setSyncing(false);
       if (error) setSaveError('Could not save your plan. Please try again.');
     },
-    [requireAuth, userId]
+    [defaultSets, requireAuth, userId]
   );
 
   const saveLog = useCallback(
@@ -294,6 +301,7 @@ export function useTracker(): TrackerController {
     userEmail,
     plan,
     unit,
+    defaultSets,
     logs,
     syncing,
     saveError,

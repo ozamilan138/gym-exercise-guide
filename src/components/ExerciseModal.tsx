@@ -7,7 +7,8 @@ import { BASE_PATH, type ExerciseItem } from '@/data/exercises';
 import type { WeightUnit, WorkoutLog } from '@/data/defaultSplit';
 import { CLIP_META } from '@/data/clipMeta';
 import { getThumbnailUrl } from '@/lib/thumbnails';
-import { X, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, RotateCcw, Check } from 'lucide-react';
+import { X, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, RotateCcw, Check, Sparkles } from 'lucide-react';
+import { formatWeight, getLocalCoachSuggestion, getShortDate } from '@/lib/coach';
 
 interface ExerciseModalProps {
   exercise: ExerciseItem | null;
@@ -15,8 +16,10 @@ interface ExerciseModalProps {
   total: number;
   theme: 'dark' | 'light';
   unit?: WeightUnit;
+  defaultSets?: number;
   todayLog?: WorkoutLog | null;
   lastLog?: WorkoutLog | null;
+  priorLogs?: WorkoutLog[];
   onSaveLog?: (weight: number, sets: number, reps: number) => Promise<boolean>;
   onClose: () => void;
   onPrev: () => void;
@@ -29,8 +32,10 @@ export default function ExerciseModal({
   total,
   theme,
   unit = 'kg',
+  defaultSets = 2,
   todayLog = null,
   lastLog = null,
+  priorLogs = [],
   onSaveLog,
   onClose,
   onPrev,
@@ -51,23 +56,27 @@ export default function ExerciseModal({
 
   // Direct inline "Log today" state inside the Guide modal
   const [logWeight, setLogWeight] = useState('');
-  const [logSets, setLogSets] = useState('3');
+  const [logSets, setLogSets] = useState(String(defaultSets));
   const [logReps, setLogReps] = useState('10');
   const [logDirty, setLogDirty] = useState(false);
+
+  const coachSuggestion = exercise
+    ? getLocalCoachSuggestion(exercise.name, priorLogs, unit, defaultSets)
+    : null;
 
   useEffect(() => {
     const src = todayLog ?? lastLog;
     setLogWeight(src ? String(src.weight) : '');
-    setLogSets(src ? String(src.sets) : '3');
+    setLogSets(src ? String(src.sets) : String(defaultSets));
     setLogReps(src ? String(src.reps) : '10');
     setLogDirty(false);
-  }, [exercise?.id, todayLog?.weight, todayLog?.sets, todayLog?.reps, todayLog?.log_date, lastLog?.weight, lastLog?.sets, lastLog?.reps]);
+  }, [exercise?.id, defaultSets, todayLog?.weight, todayLog?.sets, todayLog?.reps, todayLog?.log_date, lastLog?.weight, lastLog?.sets, lastLog?.reps]);
 
   const handleSaveModalLog = async () => {
     if (!onSaveLog) return;
     const ok = await onSaveLog(
       Math.max(0, Number(logWeight || 0)),
-      Math.max(1, Number(logSets || 3)),
+      Math.max(1, Number(logSets || defaultSets)),
       Math.max(1, Number(logReps || 10))
     );
     if (ok) setLogDirty(false);
@@ -450,7 +459,8 @@ export default function ExerciseModal({
               </div>
 
               {onSaveLog && (
-                <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-3.5 sm:px-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="rounded-2xl border border-[var(--border-strong)] bg-[var(--surface)] p-3.5 sm:px-4 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div>
                     <span className="font-mono-ui text-[10.5px] font-semibold uppercase tracking-wider text-[var(--accent-text)]">
                       Log today
@@ -459,8 +469,8 @@ export default function ExerciseModal({
                       {todayLog
                         ? `Saved: ${todayLog.weight} ${todayLog.unit} · ${todayLog.sets}×${todayLog.reps}`
                         : lastLog
-                          ? `Last: ${lastLog.weight} ${lastLog.unit} · ${lastLog.sets}×${lastLog.reps}`
-                          : 'Save to your Tracker'}
+                          ? `Last: ${lastLog.weight} ${lastLog.unit} · ${lastLog.sets}×${lastLog.reps} (${getShortDate(lastLog.log_date)})`
+                          : `Save to your Tracker · default ${defaultSets} sets`}
                     </div>
                   </div>
 
@@ -530,6 +540,36 @@ export default function ExerciseModal({
                       {isLogSaved ? <Check className="w-4 h-4" /> : 'Save'}
                     </button>
                   </div>
+                  </div>
+
+                  {coachSuggestion && (
+                    <div className="pt-2.5 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--accent-soft)] text-[var(--accent-text)] font-mono-ui text-[10px] font-semibold shrink-0">
+                          <Sparkles className="w-2.5 h-2.5" />
+                          <span>Next</span>
+                        </span>
+                        <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug">
+                          <strong className="text-[var(--text)] font-mono-ui">
+                            {formatWeight(coachSuggestion.targetWeight)} {unit} · {coachSuggestion.targetSets}×{coachSuggestion.targetReps}
+                          </strong>{' '}
+                          <span>{coachSuggestion.tip}</span>
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setLogWeight(String(coachSuggestion.targetWeight));
+                          setLogSets(String(coachSuggestion.targetSets));
+                          setLogReps(String(coachSuggestion.targetReps));
+                          setLogDirty(true);
+                        }}
+                        className="h-8 sm:h-7 px-2.5 rounded-lg border border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-semibold"
+                      >
+                        Use
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
 
