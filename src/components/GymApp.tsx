@@ -42,8 +42,16 @@ export default function GymApp() {
   const [hiddenWarmups, setHiddenWarmups] = useState<Record<string, boolean>>({});
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const tracker = useTracker();
   const heroGlowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 28);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   const handleAccountClick = () => {
     if (tracker.userId) setProfileOpen(true);
@@ -234,8 +242,14 @@ export default function GymApp() {
       </div>
 
       <div className="relative z-10">
-        {/* Minimal Sticky Header */}
-        <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl pt-[env(safe-area-inset-top)]">
+        {/* Minimal Sticky Header — transparent at top of Guide so hero blends right behind it */}
+        <header
+          className={`sticky top-0 z-40 pt-[env(safe-area-inset-top)] transition-colors duration-300 border-b ${
+            view === 'guide' && !scrolled
+              ? 'border-transparent bg-transparent'
+              : 'border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl'
+          }`}
+        >
           <div className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
             <a
               href="#top"
@@ -367,29 +381,29 @@ export default function GymApp() {
           />
         ) : (
         <>
-        {/* Option 3: Centered Monumental Hero (no card box) */}
+        {/* Option 3: Seamless Transparent Centered Hero (blends into navbar and page) */}
         <section
           id="top"
-          className="relative w-full min-h-[540px] sm:min-h-[640px] flex flex-col items-center justify-end text-center overflow-hidden px-4 sm:px-6 pt-12 pb-16 sm:pb-20 mb-4 bg-[#08090c]"
+          className="relative w-full -mt-[98px] min-h-[600px] sm:min-h-[700px] flex flex-col items-center justify-end text-center px-4 sm:px-6 pt-[136px] sm:pt-[160px] pb-14 sm:pb-20 overflow-x-clip"
         >
-          {/* Centered tall artwork fading seamlessly into the page */}
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          {/* Centered artwork with zero background box — blends directly into page canvas */}
+          <div className="pointer-events-none absolute inset-0 flex items-start justify-center">
             <div
               ref={heroGlowRef}
               aria-hidden="true"
-              className="absolute top-[16%] w-[360px] sm:w-[440px] h-[360px] sm:h-[440px] rounded-full blur-[110px]"
+              className="absolute top-[10%] w-[380px] sm:w-[480px] h-[380px] sm:h-[480px] rounded-full blur-[120px]"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(255,77,61,0.45) 0%, rgba(245,166,35,0.16) 45%, transparent 72%)',
+                  'radial-gradient(circle, rgba(255,77,61,0.38) 0%, rgba(245,166,35,0.12) 45%, transparent 72%)',
               }}
             />
             <div
-              className="relative w-full max-w-[780px] h-full"
+              className="relative w-full max-w-[820px] h-full"
               style={{
                 WebkitMaskImage:
-                  'radial-gradient(ellipse 62% 78% at 50% 42%, #000 35%, rgba(0,0,0,0.45) 68%, transparent 98%)',
+                  'radial-gradient(ellipse 48% 68% at 50% 42%, #000 22%, rgba(0,0,0,0.4) 52%, transparent 86%)',
                 maskImage:
-                  'radial-gradient(ellipse 62% 78% at 50% 42%, #000 35%, rgba(0,0,0,0.45) 68%, transparent 98%)',
+                  'radial-gradient(ellipse 48% 68% at 50% 42%, #000 22%, rgba(0,0,0,0.4) 52%, transparent 86%)',
               }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -397,7 +411,9 @@ export default function GymApp() {
                 src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
                 alt="Eight glowing red-amber energy gates down the spine"
                 fetchPriority="high"
-                className="w-full h-full object-cover object-top opacity-82"
+                className={`w-full h-full object-cover object-top transition-opacity duration-300 ${
+                  theme === 'dark' ? 'mix-blend-lighten opacity-85' : 'mix-blend-multiply opacity-20'
+                }`}
               />
             </div>
 
@@ -406,7 +422,7 @@ export default function GymApp() {
               {HERO_SPARKLES.map((em, i) => (
                 <span
                   key={i}
-                  className="hero-ember-dot absolute bottom-8 rounded-full opacity-0 will-change-transform"
+                  className="hero-ember-dot absolute bottom-10 rounded-full opacity-0 will-change-transform"
                   style={{
                     left: em.left,
                     width: em.size,
@@ -417,24 +433,15 @@ export default function GymApp() {
                 />
               ))}
             </div>
-
-            {/* Soft bottom vignette keeping hero copy readable in both themes */}
-            <div
-              className="absolute inset-0"
-              style={{
-                background:
-                  'linear-gradient(to top, #08090c 0%, rgba(8,9,12,0.5) 34%, transparent 64%)',
-              }}
-            />
           </div>
 
           {/* Centered hero copy */}
           <div className="relative z-10 max-w-2xl mx-auto">
-            <div className="hero-anim inline-flex items-center gap-2 text-[11px] font-mono-ui uppercase tracking-[0.26em] text-amber-300/90 mb-3">
+            <div className="hero-anim inline-flex items-center gap-2 text-[11px] font-mono-ui uppercase tracking-[0.26em] text-[var(--support-text)] mb-3">
               <span>25+ 3D Exercises</span>
             </div>
 
-            <h1 className="hero-anim font-display text-[44px] sm:text-6xl lg:text-[74px] font-bold tracking-tight leading-[0.98] text-white mb-4">
+            <h1 className="hero-anim font-display text-[44px] sm:text-6xl lg:text-[74px] font-bold tracking-tight leading-[0.98] text-[var(--text)] mb-4">
               <span className="inline-block mr-2.5 sm:mr-3.5">
                 <DecryptedText text="Lift right." speed={42} />
               </span>
@@ -443,7 +450,7 @@ export default function GymApp() {
               </span>
             </h1>
 
-            <p className="hero-anim text-[15.5px] sm:text-lg text-neutral-300 leading-relaxed max-w-md mx-auto mb-7">
+            <p className="hero-anim text-[15.5px] sm:text-lg text-[var(--text-secondary)] leading-relaxed max-w-md mx-auto mb-7">
               Check exercise form in 3D and see the target muscles. Save sets, reps, and weight each day.
             </p>
 
