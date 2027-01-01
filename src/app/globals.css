@@ -12,7 +12,7 @@ html[data-theme="dark"] {
   --surface-subtle: #171a23;
   --surface-glass: rgba(10, 12, 17, 0.80);
   --stage-bg: #0d1017;
-  --stage-radial: radial-gradient(circle at 50% 42%, #1d2230 0%, #0d1017 72%);
+  --stage-radial: #0d1017;
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.14);
   --border-glow: rgba(255, 77, 61, 0.45);
@@ -42,7 +42,7 @@ html[data-theme="light"] {
   --surface-subtle: #faf9f6;
   --surface-glass: rgba(246, 245, 242, 0.88);
   --stage-bg: #eeece6;
-  --stage-radial: radial-gradient(circle at 50% 42%, #ffffff 0%, #eae7df 74%);
+  --stage-radial: #eeece6;
   --border: #e3e0d8;
   --border-strong: #cfc9be;
   --border-glow: rgba(220, 63, 46, 0.45);

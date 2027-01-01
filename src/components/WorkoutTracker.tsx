@@ -47,9 +47,16 @@ import {
 import type { TrackerController } from '@/hooks/useTracker';
 import WorkoutCalendar from '@/components/WorkoutCalendar';
 import DailySummaryPopup from '@/components/DailySummaryPopup';
+import CaliTrackerPanel from '@/components/CaliTrackerPanel';
+import type { CaliState } from '@/lib/caliCoach';
 
 interface WorkoutTrackerProps {
   tracker: TrackerController;
+  caliState: CaliState;
+  initialMode?: 'gym' | 'calisthenics';
+  onSetCaliFocus: (skillId: string) => void;
+  onSaveCaliLog: (skillId: string, date: string, sets: number, value: number) => void;
+  onDeleteCaliLog: (logId: string) => void;
   onOpenExercise: (exercise: ExerciseItem) => void;
   onOpenProfile?: () => void;
 }
@@ -60,7 +67,16 @@ interface RowDraft {
   reps: string;
 }
 
-export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile }: WorkoutTrackerProps) {
+export default function WorkoutTracker({
+  tracker,
+  caliState,
+  initialMode = 'gym',
+  onSetCaliFocus,
+  onSaveCaliLog,
+  onDeleteCaliLog,
+  onOpenExercise,
+  onOpenProfile,
+}: WorkoutTrackerProps) {
   const {
     userId,
     plan,
@@ -77,6 +93,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
     getTodayLog,
   } = tracker;
 
+  const [trackerMode, setTrackerMode] = useState<'gym' | 'calisthenics'>(initialMode);
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
   const [activeDay, setActiveDay] = useState<DayKey>(() => getDayKeyForDate(getTodayISO()));
   const [editing, setEditing] = useState(false);
@@ -84,7 +101,7 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
   const [expandedHistory, setExpandedHistory] = useState<Record<string, boolean>>({});
   const [showAllHistory, setShowAllHistory] = useState(false);
   const [mobileCalOpen, setMobileCalOpen] = useState(false);
-  const [popupOpen, setPopupOpen] = useState(true);
+  const [popupOpen, setPopupOpen] = useState(() => initialMode === 'gym');
   const [aiSuggestions, setAiSuggestions] = useState<Record<string, CoachSuggestion>>({});
   const [aiLoading, setAiLoading] = useState<Record<string, boolean>>({});
   const [hydrated, setHydrated] = useState(false);
@@ -95,6 +112,10 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
   useEffect(() => {
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    setTrackerMode(initialMode);
+  }, [initialMode]);
 
   useEffect(() => {
     if (!userId) setEditing(false);
@@ -294,6 +315,49 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
 
   return (
     <section className="max-w-[1160px] mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-24 md:pb-20">
+      {/* Separate Gym vs Calisthenics Tracker Switch */}
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="inline-flex p-1 rounded-full border border-[var(--border-strong)] bg-[var(--surface)]" role="tablist" aria-label="Tracker mode">
+          {(
+            [
+              { id: 'gym', label: 'Gym split' },
+              { id: 'calisthenics', label: 'Calisthenics' },
+            ] as const
+          ).map((m) => {
+            const active = trackerMode === m.id;
+            return (
+              <button
+                key={m.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setTrackerMode(m.id)}
+                className={`relative h-8 px-4 rounded-full text-xs font-semibold transition-colors ${
+                  active ? 'text-[var(--bg)]' : 'text-[var(--text-secondary)] hover:text-[var(--text)]'
+                }`}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="activeTrackerMode"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-full bg-[var(--text)]"
+                  />
+                )}
+                <span className="relative z-10">{m.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {trackerMode === 'calisthenics' ? (
+        <CaliTrackerPanel
+          caliState={caliState}
+          onSetFocus={onSetCaliFocus}
+          onSaveLog={onSaveCaliLog}
+          onDeleteLog={onDeleteCaliLog}
+        />
+      ) : (
       <div className="grid grid-cols-1 lg:grid-cols-[316px_1fr] gap-6 items-start">
         {/* LEFT SIDEBAR (sticky on desktop): Calendar + Progress + Unit + Account */}
         <aside className="hidden lg:flex flex-col gap-3.5 sticky top-20">
@@ -991,15 +1055,19 @@ export default function WorkoutTracker({ tracker, onOpenExercise, onOpenProfile 
           )}
         </div>
       </div>
-      <DailySummaryPopup
-        open={popupOpen}
-        selectedDate={selectedDate}
-        dayLabel={dayMeta.label}
-        dayPlan={dayPlan}
-        logs={logs}
-        unit={unit}
-        onClose={() => setPopupOpen(false)}
-      />
+      )}
+
+      {trackerMode === 'gym' && (
+        <DailySummaryPopup
+          open={popupOpen}
+          selectedDate={selectedDate}
+          dayLabel={dayMeta.label}
+          dayPlan={dayPlan}
+          logs={logs}
+          unit={unit}
+          onClose={() => setPopupOpen(false)}
+        />
+      )}
     </section>
   );
 }

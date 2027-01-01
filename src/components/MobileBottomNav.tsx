@@ -1,11 +1,11 @@
 'use client';
 
-import { Dumbbell, CalendarCheck2, User } from 'lucide-react';
+import { Dumbbell, CalendarCheck2, Flame, User } from 'lucide-react';
 
 interface MobileBottomNavProps {
-  view: 'guide' | 'tracker';
+  view: 'guide' | 'calisthenics' | 'tracker';
   userEmail: string | null;
-  onSelectView: (next: 'guide' | 'tracker') => void;
+  onSelectView: (next: 'guide' | 'calisthenics' | 'tracker') => void;
   onOpenAccount: () => void;
 }
 
@@ -22,7 +22,7 @@ export default function MobileBottomNav({
       aria-label="Mobile navigation"
       className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[var(--border)] bg-[var(--surface-glass)] backdrop-blur-xl pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="grid grid-cols-3 h-16">
+      <div className="grid grid-cols-4 h-16">
         <button
           type="button"
           onClick={() => onSelectView('guide')}
@@ -33,6 +33,18 @@ export default function MobileBottomNav({
         >
           <Dumbbell className="w-5 h-5" />
           <span>Guide</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelectView('calisthenics')}
+          aria-current={view === 'calisthenics' ? 'page' : undefined}
+          className={`flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition ${
+            view === 'calisthenics' ? 'text-[var(--accent-text)]' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          <Flame className="w-5 h-5" />
+          <span>Skills</span>
         </button>
 
         <button

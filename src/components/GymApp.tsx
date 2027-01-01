@@ -13,6 +13,9 @@ import ExerciseCard from '@/components/ExerciseCard';
 import ExerciseModal from '@/components/ExerciseModal';
 import BrandLogo from '@/components/BrandLogo';
 import WorkoutTracker from '@/components/WorkoutTracker';
+import CalisthenicsView from '@/components/CalisthenicsView';
+import { CALI_SKILLS, caliSkillToExerciseItem } from '@/data/calisthenics';
+import { loadCaliState, saveCaliState, type CaliState } from '@/lib/caliCoach';
 import AuthDialog from '@/components/AuthDialog';
 import ProfileDialog from '@/components/ProfileDialog';
 import MobileBottomNav from '@/components/MobileBottomNav';
@@ -37,14 +40,58 @@ gsap.registerPlugin(ScrollTrigger);
 
 export default function GymApp() {
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
-  const [view, setView] = useState<'guide' | 'tracker'>('guide');
+  const [view, setView] = useState<'guide' | 'calisthenics' | 'tracker'>('guide');
   const [activeGroup, setActiveGroup] = useState<string>('all');
   const [hiddenWarmups, setHiddenWarmups] = useState<Record<string, boolean>>({});
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
+  const [trackerInitMode, setTrackerInitMode] = useState<'gym' | 'calisthenics'>('gym');
+  const [caliState, setCaliState] = useState<CaliState>(() => ({
+    activeSkillId: CALI_SKILLS[0].id,
+    logs: [],
+  }));
   const tracker = useTracker();
   const heroGlowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setCaliState(loadCaliState());
+  }, []);
+
+  const handleSetCaliFocus = useCallback((skillId: string) => {
+    setCaliState((prev) => {
+      const next = { ...prev, activeSkillId: skillId };
+      saveCaliState(next);
+      return next;
+    });
+  }, []);
+
+  const handleSaveCaliLog = useCallback((skillId: string, date: string, sets: number, value: number) => {
+    setCaliState((prev) => {
+      const entry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        date,
+        skillId,
+        sets,
+        value,
+      };
+      const next = {
+        ...prev,
+        activeSkillId: skillId,
+        logs: [entry, ...prev.logs],
+      };
+      saveCaliState(next);
+      return next;
+    });
+  }, []);
+
+  const handleDeleteCaliLog = useCallback((logId: string) => {
+    setCaliState((prev) => {
+      const next = { ...prev, logs: prev.logs.filter((l) => l.id !== logId) };
+      saveCaliState(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 28);
@@ -201,6 +248,11 @@ export default function GymApp() {
 
   const modalList = useMemo(() => {
     if (modalItem?.isWarmup) return Object.values(WARMUPS);
+    if (modalItem?.id.startsWith('cali-')) {
+      return CALI_SKILLS.map((s) => caliSkillToExerciseItem(s)).filter(
+        (x): x is ExerciseItem => x !== null
+      );
+    }
     if (modalItem?.id === 'reverse-ez-bar-forearm') return ALL_TRACKABLE_EXERCISES;
     return EXERCISES;
   }, [modalItem?.isWarmup, modalItem?.id]);
@@ -271,6 +323,7 @@ export default function GymApp() {
                 {(
                   [
                     { id: 'guide', label: 'Guide' },
+                    { id: 'calisthenics', label: 'Calisthenics' },
                     { id: 'tracker', label: 'Tracker' },
                   ] as const
                 ).map((tab) => {
@@ -282,6 +335,7 @@ export default function GymApp() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => {
+                        if (tab.id === 'tracker') setTrackerInitMode('gym');
                         setView(tab.id);
                         window.scrollTo({ top: 0 });
                       }}
@@ -376,8 +430,25 @@ export default function GymApp() {
         {view === 'tracker' ? (
           <WorkoutTracker
             tracker={tracker}
+            caliState={caliState}
+            initialMode={trackerInitMode}
+            onSetCaliFocus={handleSetCaliFocus}
+            onSaveCaliLog={handleSaveCaliLog}
+            onDeleteCaliLog={handleDeleteCaliLog}
             onOpenExercise={(item) => setModalItem(item)}
             onOpenProfile={() => setProfileOpen(true)}
+          />
+        ) : view === 'calisthenics' ? (
+          <CalisthenicsView
+            caliState={caliState}
+            theme={theme}
+            onSetFocus={handleSetCaliFocus}
+            onSaveLog={handleSaveCaliLog}
+            onGoToTracker={() => {
+              setTrackerInitMode('calisthenics');
+              setView('tracker');
+              window.scrollTo({ top: 0 });
+            }}
           />
         ) : (
         <>
