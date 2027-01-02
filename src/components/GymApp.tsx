@@ -452,40 +452,50 @@ export default function GymApp() {
           />
         ) : (
         <>
-        {/* Option 3: Seamless Transparent Centered Hero (blends into navbar and page) */}
+        {/* Option 3: Seamless Transparent Centered Hero (sits cleanly below navbar) */}
         <section
           id="top"
-          className="relative w-full -mt-[98px] min-h-[600px] sm:min-h-[700px] flex flex-col items-center justify-end text-center px-4 sm:px-6 pt-[136px] sm:pt-[160px] pb-14 sm:pb-20 overflow-x-clip"
+          className="relative w-full min-h-[520px] sm:min-h-[580px] lg:min-h-[620px] flex flex-col items-center justify-end text-center px-4 sm:px-6 pt-28 sm:pt-36 pb-12 sm:pb-16 overflow-x-clip"
         >
-          {/* Centered artwork with zero background box — blends directly into page canvas */}
+          {/* Centered artwork with zero background box — blends smoothly below navbar */}
           <div className="pointer-events-none absolute inset-0 flex items-start justify-center">
             <div
               ref={heroGlowRef}
               aria-hidden="true"
-              className="absolute top-[10%] w-[380px] sm:w-[480px] h-[380px] sm:h-[480px] rounded-full blur-[120px]"
+              className="absolute top-[10%] w-[360px] sm:w-[460px] h-[360px] sm:h-[460px] rounded-full blur-[120px]"
               style={{
                 background:
-                  'radial-gradient(circle, rgba(255,77,61,0.38) 0%, rgba(245,166,35,0.12) 45%, transparent 72%)',
+                  'radial-gradient(circle, rgba(255,77,61,0.34) 0%, rgba(245,166,35,0.11) 45%, transparent 72%)',
               }}
             />
             <div
-              className="relative w-full max-w-[820px] h-full"
+              className="relative w-full max-w-[820px] h-full mt-2 sm:mt-3"
               style={{
                 WebkitMaskImage:
-                  'radial-gradient(ellipse 48% 68% at 50% 42%, #000 22%, rgba(0,0,0,0.4) 52%, transparent 86%)',
+                  'linear-gradient(to bottom, transparent 0%, #000 18%, #000 72%, transparent 98%)',
                 maskImage:
-                  'radial-gradient(ellipse 48% 68% at 50% 42%, #000 22%, rgba(0,0,0,0.4) 52%, transparent 86%)',
+                  'linear-gradient(to bottom, transparent 0%, #000 18%, #000 72%, transparent 98%)',
               }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
-                alt="Eight glowing red-amber energy gates down the spine"
-                fetchPriority="high"
-                className={`w-full h-full object-cover object-top transition-opacity duration-300 ${
-                  theme === 'dark' ? 'mix-blend-lighten opacity-85' : 'mix-blend-multiply opacity-20'
-                }`}
-              />
+              <div
+                className="w-full h-full"
+                style={{
+                  WebkitMaskImage:
+                    'radial-gradient(ellipse 46% 72% at 50% 48%, #000 28%, rgba(0,0,0,0.42) 58%, transparent 88%)',
+                  maskImage:
+                    'radial-gradient(ellipse 46% 72% at 50% 48%, #000 28%, rgba(0,0,0,0.42) 58%, transparent 88%)',
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`${BASE_PATH}/hero-eightgates-nodes.jpg`}
+                  alt="Eight glowing red-amber energy gates down the spine"
+                  fetchPriority="high"
+                  className={`w-full h-full object-cover object-[50%_12%] transition-opacity duration-300 ${
+                    theme === 'dark' ? 'mix-blend-lighten opacity-85' : 'mix-blend-multiply opacity-20'
+                  }`}
+                />
+              </div>
             </div>
 
             {/* Rising sparkles around the spine */}

@@ -13,6 +13,7 @@ import {
   type WorkoutLog,
 } from '@/data/defaultSplit';
 import { convertWeight, formatWeight } from '@/lib/coach';
+import { getExerciseLogConfig } from '@/lib/exerciseLogConfig';
 
 interface DailySummaryPopupProps {
   open: boolean;
@@ -58,8 +59,13 @@ export default function DailySummaryPopup({
     let topWeight = 0;
 
     for (const entry of todayLogs) {
+      const cfg = getExerciseLogConfig(entry.exercise_key, entry.exercise_name);
       totalSets += entry.sets;
+      if (cfg.mode === 'time') continue;
+
       totalReps += entry.sets * entry.reps;
+      if (cfg.mode !== 'weighted_reps') continue;
+
       const w = convertWeight(entry.weight, entry.unit, unit);
       totalVolume += w * entry.sets * entry.reps;
 

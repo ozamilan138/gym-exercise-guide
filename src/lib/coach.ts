@@ -1,5 +1,6 @@
 import type { WeightUnit, WorkoutLog } from '@/data/defaultSplit';
 import { getSupabase } from '@/lib/supabase';
+import { formatMinutes, getExerciseLogConfig } from '@/lib/exerciseLogConfig';
 
 export interface CoachSuggestion {
   targetWeight: number;
@@ -58,6 +59,32 @@ export function getLocalCoachSuggestion(
   const sets = clampDefaultSets(defaultSets);
   const latest = recentLogs[0];
   const prev = recentLogs[1];
+  const cfg = getExerciseLogConfig(latest.exercise_key, exerciseName);
+
+  // Time-only exercises (e.g. Plank, cardio): suggest +0.5 min gradually
+  if (cfg.mode === 'time') {
+    const curMin = latest.weight > 0 ? latest.weight : cfg.defaultTime;
+    const nextMin = Math.round((curMin + 0.5) * 100) / 100;
+    return {
+      targetWeight: nextMin,
+      targetSets: sets,
+      targetReps: 1,
+      tip: `Hold steady form. Add 0.5 min to reach ${formatMinutes(nextMin)}.`,
+      source: 'coach',
+    };
+  }
+
+  // Bodyweight reps (e.g. Pull-ups, Decline crunch, Captain's chair)
+  if (cfg.mode === 'bw_reps') {
+    const nextReps = latest.reps + 1;
+    return {
+      targetWeight: 0,
+      targetSets: sets,
+      targetReps: nextReps,
+      tip: `Keep strict form and add 1 clean rep.`,
+      source: 'coach',
+    };
+  }
 
   const latestWeight = roundWeight(convertWeight(latest.weight, latest.unit, unit), unit);
   const prevWeight = prev ? roundWeight(convertWeight(prev.weight, prev.unit, unit), unit) : null;

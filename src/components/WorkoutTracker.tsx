@@ -44,10 +44,16 @@ import {
   getShortDate,
   type CoachSuggestion,
 } from '@/lib/coach';
+import {
+  formatMinutes,
+  formatWorkoutLog,
+  getExerciseLogConfig,
+} from '@/lib/exerciseLogConfig';
 import type { TrackerController } from '@/hooks/useTracker';
 import WorkoutCalendar from '@/components/WorkoutCalendar';
 import DailySummaryPopup from '@/components/DailySummaryPopup';
 import CaliTrackerPanel from '@/components/CaliTrackerPanel';
+import NumberStepper from '@/components/NumberStepper';
 import type { CaliState } from '@/lib/caliCoach';
 
 interface WorkoutTrackerProps {
@@ -136,23 +142,37 @@ export default function WorkoutTracker({
 
   const getDraft = (item: PlannedExercise): RowDraft => {
     if (drafts[item.id]) return drafts[item.id];
+    const cfg = getExerciseLogConfig(item.id, item.name);
     const todayEntry = getTodayLog(item.id, selectedDate);
     if (todayEntry) {
       return {
-        weight: String(todayEntry.weight),
+        weight:
+          cfg.mode === 'time'
+            ? String(todayEntry.weight > 0 ? todayEntry.weight : cfg.defaultTime)
+            : cfg.mode === 'bw_reps'
+              ? '0'
+              : String(todayEntry.weight),
         sets: String(todayEntry.sets),
-        reps: String(todayEntry.reps),
+        reps: cfg.mode === 'time' ? '1' : String(todayEntry.reps),
       };
     }
     const prev = getPriorLogs(item.id)[0] ?? null;
     if (prev) {
       return {
-        weight: String(prev.weight),
+        weight:
+          cfg.mode === 'time'
+            ? String(prev.weight > 0 ? prev.weight : cfg.defaultTime)
+            : cfg.mode === 'bw_reps'
+              ? '0'
+              : String(prev.weight),
         sets: String(prev.sets),
-        reps: String(prev.reps),
+        reps: cfg.mode === 'time' ? '1' : String(prev.reps),
       };
     }
-    return { weight: '', sets: String(defaultSets), reps: '10' };
+    if (cfg.mode === 'time') {
+      return { weight: String(cfg.defaultTime), sets: String(defaultSets), reps: '1' };
+    }
+    return { weight: '0', sets: String(defaultSets), reps: String(cfg.defaultReps) };
   };
 
   const handleDefaultSetsChange = (nextSets: number) => {
@@ -163,12 +183,13 @@ export default function WorkoutTracker({
   };
 
   const handleApplySuggestion = (item: PlannedExercise, suggestion: CoachSuggestion) => {
+    const cfg = getExerciseLogConfig(item.id, item.name);
     setDrafts((prev) => ({
       ...prev,
       [item.id]: {
-        weight: String(suggestion.targetWeight),
+        weight: cfg.mode === 'bw_reps' ? '0' : String(suggestion.targetWeight),
         sets: String(suggestion.targetSets),
-        reps: String(suggestion.targetReps),
+        reps: cfg.mode === 'time' ? '1' : String(suggestion.targetReps),
       },
     }));
   };
@@ -192,15 +213,24 @@ export default function WorkoutTracker({
   };
 
   const handleSaveRow = async (item: PlannedExercise) => {
+    const cfg = getExerciseLogConfig(item.id, item.name);
     const d = getDraft(item);
+    const weightVal =
+      cfg.mode === 'time'
+        ? Math.max(0.5, Number(d.weight || cfg.defaultTime))
+        : cfg.mode === 'bw_reps'
+          ? 0
+          : Math.max(0, Number(d.weight || 0));
+    const setsVal = Math.max(1, Number(d.sets || defaultSets));
+    const repsVal = cfg.mode === 'time' ? 1 : Math.max(1, Number(d.reps || cfg.defaultReps));
     const ok = await saveLog({
       logDate: selectedDate,
       dayKey: activeDay,
       exerciseKey: item.id,
       exerciseName: item.name,
-      weight: Number(d.weight || 0),
-      sets: Number(d.sets || defaultSets),
-      reps: Number(d.reps || 10),
+      weight: weightVal,
+      sets: setsVal,
+      reps: repsVal,
     });
     if (ok) {
       setDrafts((prev) => {
@@ -681,7 +711,7 @@ export default function WorkoutTracker({
                         </span>
                       </div>
                       <p className="text-xs text-[var(--text-secondary)] truncate">
-                        {entries.map((e) => `${e.exercise_name} (${e.weight}${e.unit})`).join(' · ')}
+                        {entries.map((e) => `${e.exercise_name} (${formatWorkoutLog(e)})`).join(' · ')}
                       </p>
                     </button>
                   ))}
@@ -712,6 +742,7 @@ export default function WorkoutTracker({
           ) : (
             <div className="space-y-2.5">
               {dayPlan.items.map((item, idx) => {
+                const cfg = getExerciseLogConfig(item.id, item.name);
                 const savedToday = getTodayLog(item.id, selectedDate);
                 const priorLogs = getPriorLogs(item.id);
                 const prevLog = priorLogs[0] ?? null;
@@ -721,16 +752,23 @@ export default function WorkoutTracker({
                 const historyOpen = Boolean(expandedHistory[item.id]);
                 const linkedExercise = findExerciseByPlanned(item);
                 const coachSuggestion =
-                  aiSuggestions[item.id] ??
+                  (cfg.mode === 'weighted_reps' ? aiSuggestions[item.id] : undefined) ??
                   getLocalCoachSuggestion(item.name, priorLogs, unit, defaultSets);
                 const isAskingAi = Boolean(aiLoading[item.id]);
+                const coachSummary = coachSuggestion
+                  ? cfg.mode === 'time'
+                    ? `${coachSuggestion.targetSets}×${formatMinutes(coachSuggestion.targetWeight)}`
+                    : cfg.mode === 'bw_reps'
+                      ? `${coachSuggestion.targetSets}×${coachSuggestion.targetReps} reps`
+                      : `${formatWeight(coachSuggestion.targetWeight)} ${unit} · ${coachSuggestion.targetSets}×${coachSuggestion.targetReps}`
+                  : '';
 
                 return (
                   <div
                     key={item.id}
                     className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-3 sm:p-3.5 transition"
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                    <div className="flex flex-col lg:flex-row lg:items-center gap-3">
                       <div className="flex items-center gap-3 flex-1 min-w-0">
                         {item.clipId ? (
                           <button
@@ -772,30 +810,40 @@ export default function WorkoutTracker({
                             {savedToday && prevLog ? (
                               <>
                                 <span className="text-[var(--good)]">
-                                  Today: {savedToday.weight} {savedToday.unit} · {savedToday.sets}×{savedToday.reps}
+                                  Today: {formatWorkoutLog(savedToday)}
                                 </span>
                                 <span className="mx-1.5 opacity-40">|</span>
                                 <span>
-                                  Last: {prevLog.weight} {prevLog.unit} · {prevLog.sets}×{prevLog.reps} ({getShortDate(prevLog.log_date)})
+                                  Last: {formatWorkoutLog(prevLog)} ({getShortDate(prevLog.log_date)})
                                 </span>
                               </>
                             ) : savedToday ? (
                               <span className="text-[var(--good)]">
-                                Saved: {savedToday.weight} {savedToday.unit} · {savedToday.sets}×{savedToday.reps}
+                                Saved: {formatWorkoutLog(savedToday)}
                               </span>
                             ) : prevLog ? (
-                              <span>
-                                Last: <strong className="text-[var(--text-secondary)]">{prevLog.weight} {prevLog.unit} · {prevLog.sets}×{prevLog.reps}</strong> ({getShortDate(prevLog.log_date)})
+                              <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                <span>
+                                  Last: <strong className="text-[var(--text-secondary)]">{formatWorkoutLog(prevLog)}</strong> ({getShortDate(prevLog.log_date)})
+                                </span>
+                                {!isDirty && (
+                                  <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-text)] text-[10px] font-medium leading-none">
+                                    Pre-filled from last time
+                                  </span>
+                                )}
                               </span>
                             ) : (
-                              <span>Not logged yet · default {defaultSets} sets</span>
+                              <span>
+                                Not logged yet · default {defaultSets} sets
+                                {cfg.mode === 'time' ? ` × ${formatMinutes(cfg.defaultTime)}` : ''}
+                              </span>
                             )}
                           </div>
                         </div>
                       </div>
 
                       {editing ? (
-                        <div className="flex items-center gap-1.5 self-end sm:self-center">
+                        <div className="flex items-center gap-1.5 self-end lg:self-center">
                           <button
                             type="button"
                             onClick={() => handleMoveItem(idx, -1)}
@@ -824,81 +872,96 @@ export default function WorkoutTracker({
                           </button>
                         </div>
                       ) : (
-                        <div className="flex items-end gap-2">
-                          <label className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                              {unit}
-                            </span>
-                            <input
-                              type="number"
-                              inputMode="decimal"
-                              min={0}
-                              step="any"
-                              value={draft.weight}
-                              placeholder="0"
-                              onChange={(e) => updateDraft(item.id, 'weight', e.target.value, draft)}
-                              aria-label={`${item.name} weight`}
-                              className="no-spin w-[72px] sm:w-[66px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                            />
-                          </label>
-
-                          <label className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                              Sets
-                            </span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              value={draft.sets}
-                              onChange={(e) => updateDraft(item.id, 'sets', e.target.value, draft)}
-                              aria-label={`${item.name} sets`}
-                              className="no-spin w-[56px] sm:w-[50px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                            />
-                          </label>
-
-                          <label className="flex flex-col gap-0.5">
-                            <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                              Reps
-                            </span>
-                            <input
-                              type="number"
-                              inputMode="numeric"
-                              min={1}
-                              value={draft.reps}
-                              onChange={(e) => updateDraft(item.id, 'reps', e.target.value, draft)}
-                              aria-label={`${item.name} reps`}
-                              className="no-spin w-[56px] sm:w-[50px] h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                            />
-                          </label>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSaveRow(item)}
-                            aria-label={`Save ${item.name}`}
-                            className={`h-11 sm:h-9 px-3.5 sm:px-3 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
-                              isSaved
-                                ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
-                                : 'bg-[var(--accent)] text-white hover:opacity-90'
+                        <div className="flex flex-col sm:flex-row sm:items-end gap-2 shrink-0">
+                          <div
+                            className={`grid gap-2 sm:flex sm:items-end ${
+                              cfg.needsWeight ? 'grid-cols-3' : 'grid-cols-2'
                             }`}
                           >
-                            {isSaved ? <Check className="w-4 h-4" /> : 'Save'}
-                          </button>
+                            {cfg.needsWeight && (
+                              <NumberStepper
+                                label={unit}
+                                value={draft.weight}
+                                step={cfg.weightStep(unit)}
+                                min={0}
+                                max={999}
+                                decimal
+                                ariaLabel={`${item.name} weight`}
+                                widthClass="w-full sm:w-[108px]"
+                                onChange={(val) => updateDraft(item.id, 'weight', val, draft)}
+                              />
+                            )}
 
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setExpandedHistory((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                            }
-                            aria-label={`History for ${item.name}`}
-                            className={`w-11 h-11 sm:w-9 sm:h-9 rounded-xl border grid place-items-center shrink-0 transition ${
-                              historyOpen
-                                ? 'border-[var(--border-glow)] text-[var(--accent-text)] bg-[var(--accent-soft)]'
-                                : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
-                            }`}
-                          >
-                            <History className="w-3.5 h-3.5" />
-                          </button>
+                            {cfg.needsSets && (
+                              <NumberStepper
+                                label="Sets"
+                                value={draft.sets}
+                                step={1}
+                                min={1}
+                                max={20}
+                                ariaLabel={`${item.name} sets`}
+                                widthClass="w-full sm:w-[92px]"
+                                onChange={(val) => updateDraft(item.id, 'sets', val, draft)}
+                              />
+                            )}
+
+                            {cfg.needsReps && (
+                              <NumberStepper
+                                label="Reps"
+                                value={draft.reps}
+                                step={1}
+                                min={1}
+                                max={500}
+                                ariaLabel={`${item.name} reps`}
+                                widthClass="w-full sm:w-[92px]"
+                                onChange={(val) => updateDraft(item.id, 'reps', val, draft)}
+                              />
+                            )}
+
+                            {cfg.needsTime && (
+                              <NumberStepper
+                                label="Min"
+                                value={draft.weight}
+                                step={cfg.timeStep}
+                                min={0.5}
+                                max={180}
+                                decimal
+                                ariaLabel={`${item.name} minutes`}
+                                widthClass="w-full sm:w-[104px]"
+                                onChange={(val) => updateDraft(item.id, 'weight', val, draft)}
+                              />
+                            )}
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleSaveRow(item)}
+                              aria-label={`Save ${item.name}`}
+                              className={`flex-1 sm:flex-none h-11 sm:h-9 px-4 sm:px-3.5 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition shrink-0 ${
+                                isSaved
+                                  ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
+                                  : 'bg-[var(--accent)] text-white hover:opacity-90'
+                              }`}
+                            >
+                              {isSaved ? <Check className="w-4 h-4" /> : 'Save'}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedHistory((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                              }
+                              aria-label={`History for ${item.name}`}
+                              className={`w-11 h-11 sm:w-9 sm:h-9 rounded-xl border grid place-items-center shrink-0 transition ${
+                                historyOpen
+                                  ? 'border-[var(--border-glow)] text-[var(--accent-text)] bg-[var(--accent-soft)]'
+                                  : 'border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)]'
+                              }`}
+                            >
+                              <History className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -912,7 +975,7 @@ export default function WorkoutTracker({
                           </span>
                           <p className="text-[11.5px] text-[var(--text-secondary)] leading-snug min-w-0">
                             <strong className="text-[var(--text)] font-mono-ui">
-                              {formatWeight(coachSuggestion.targetWeight)} {unit} · {coachSuggestion.targetSets}×{coachSuggestion.targetReps}
+                              {coachSummary}
                             </strong>{' '}
                             <span>{coachSuggestion.tip}</span>
                           </p>
@@ -926,7 +989,7 @@ export default function WorkoutTracker({
                           >
                             Use
                           </button>
-                          {userId && (
+                          {userId && cfg.mode === 'weighted_reps' && (
                             <button
                               type="button"
                               disabled={isAskingAi}
@@ -954,7 +1017,7 @@ export default function WorkoutTracker({
                               <span>{h.log_date}</span>
                               <div className="flex items-center gap-3">
                                 <span className="text-[var(--text)]">
-                                  {h.weight} {h.unit} · {h.sets}×{h.reps}
+                                  {formatWorkoutLog(h)}
                                 </span>
                                 {h.log_date === selectedDate && (
                                   <button

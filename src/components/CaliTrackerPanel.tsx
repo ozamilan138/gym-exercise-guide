@@ -16,6 +16,7 @@ import {
   type CaliState,
 } from '@/lib/caliCoach';
 import CalisthenicsSilhouette from '@/components/CalisthenicsSilhouette';
+import NumberStepper from '@/components/NumberStepper';
 
 interface CaliTrackerPanelProps {
   caliState: CaliState;
@@ -41,16 +42,19 @@ export default function CaliTrackerPanel({
     String(ev.latestLog?.value ?? Math.max(1, Math.round(activeSkill.targetValue * 0.6)))
   );
   const [savedFlash, setSavedFlash] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
     setSets(String(ev.latestLog?.sets ?? activeSkill.targetSets));
     setValue(String(ev.latestLog?.value ?? Math.max(1, Math.round(activeSkill.targetValue * 0.6))));
+    setDirty(false);
   }, [activeSkill.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleSubmit = () => {
     const nSets = Math.min(20, Math.max(1, Math.round(Number(sets) || activeSkill.targetSets)));
     const nVal = Math.min(600, Math.max(1, Math.round(Number(value) || 1)));
     onSaveLog(activeSkill.id, date, nSets, nVal);
+    setDirty(false);
     setSavedFlash(true);
     window.setTimeout(() => setSavedFlash(false), 1600);
   };
@@ -154,7 +158,18 @@ export default function CaliTrackerPanel({
         </div>
 
         {/* Log form */}
-        <div className="pt-2 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-end gap-3">
+        <div className="pt-2 border-t border-[var(--border)] space-y-2.5">
+          {ev.latestLog && !dirty && !savedFlash && (
+            <div className="text-[11px] font-mono-ui text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
+              <span>
+                Last: {ev.latestLog.sets} × {formatCaliValue(ev.latestLog.value, activeSkill.metric)} ({formatReadableDate(ev.latestLog.date)})
+              </span>
+              <span className="px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent-text)] text-[10px] font-medium leading-none">
+                Pre-filled from last time
+              </span>
+            </div>
+          )}
+          <div className="flex flex-col sm:flex-row sm:items-end gap-3">
           <label className="flex flex-col gap-1 sm:w-44">
             <span className="text-[10.5px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">Date</span>
             <input
@@ -164,37 +179,37 @@ export default function CaliTrackerPanel({
               className="h-11 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-medium text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
             />
           </label>
-          <div className="flex items-end gap-2.5 flex-1">
-            <label className="flex flex-col gap-1 flex-1 sm:max-w-[96px]">
-              <span className="text-[10.5px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">Sets</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={sets}
-                onChange={(e) => setSets(e.target.value)}
-                aria-label="Calisthenics sets"
-                className="no-spin h-11 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-              />
-            </label>
-            <label className="flex flex-col gap-1 flex-1 sm:max-w-[116px]">
-              <span className="text-[10.5px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                {activeSkill.metric === 'sec' ? 'Seconds' : 'Reps'}
-              </span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                value={value}
-                onChange={(e) => setValue(e.target.value)}
-                aria-label="Calisthenics reps or seconds"
-                className="no-spin h-11 px-3 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-              />
-            </label>
+          <div className="flex items-end gap-2.5 flex-wrap flex-1">
+            <NumberStepper
+              label="Sets"
+              value={sets}
+              step={1}
+              min={1}
+              max={20}
+              ariaLabel="Calisthenics sets"
+              widthClass="w-[106px] sm:w-[98px]"
+              onChange={(val) => {
+                setSets(val);
+                setDirty(true);
+              }}
+            />
+            <NumberStepper
+              label={activeSkill.metric === 'sec' ? 'Seconds' : 'Reps'}
+              value={value}
+              step={activeSkill.metric === 'sec' ? 5 : 1}
+              min={1}
+              max={600}
+              ariaLabel="Calisthenics reps or seconds"
+              widthClass="w-[118px] sm:w-[110px]"
+              onChange={(val) => {
+                setValue(val);
+                setDirty(true);
+              }}
+            />
             <button
               type="button"
               onClick={handleSubmit}
-              className={`h-11 px-5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition shrink-0 ${
+              className={`h-11 sm:h-9 px-5 rounded-xl text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition shrink-0 ${
                 savedFlash
                   ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
                   : 'bg-[var(--accent)] text-white hover:opacity-90'
@@ -202,6 +217,7 @@ export default function CaliTrackerPanel({
             >
               {savedFlash ? <Check className="w-4 h-4" /> : 'Save'}
             </button>
+          </div>
           </div>
         </div>
       </div>

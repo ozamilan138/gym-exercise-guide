@@ -11,6 +11,7 @@ import { getTodayISO } from '@/data/defaultSplit';
 import { getThumbnailUrl } from '@/lib/thumbnails';
 import { evaluateSkill, formatCaliValue, type CaliLog } from '@/lib/caliCoach';
 import CalisthenicsSilhouette from '@/components/CalisthenicsSilhouette';
+import NumberStepper from '@/components/NumberStepper';
 
 interface CaliSkillModalProps {
   skill: CaliSkill | null;
@@ -334,31 +335,27 @@ export default function CaliSkillModal({
                       Saves to your Calisthenics tracker.
                     </div>
                   </div>
-                  <div className="flex items-end gap-2">
-                    <label className="flex flex-col gap-0.5">
-                      <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">Sets</span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        value={sets}
-                        onChange={(e) => setSets(e.target.value)}
-                        className="no-spin w-16 h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                    </label>
-                    <label className="flex flex-col gap-0.5">
-                      <span className="text-[10px] font-mono-ui uppercase text-[var(--text-muted)] pl-1">
-                        {skill.metric === 'sec' ? 'Sec' : 'Reps'}
-                      </span>
-                      <input
-                        type="number"
-                        inputMode="numeric"
-                        min={1}
-                        value={value}
-                        onChange={(e) => setValue(e.target.value)}
-                        className="no-spin w-20 h-11 sm:h-9 px-2 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] text-base sm:text-sm font-semibold text-center text-[var(--text)] focus:outline-none focus:border-[var(--accent)]"
-                      />
-                    </label>
+                  <div className="flex items-end gap-2 flex-wrap">
+                    <NumberStepper
+                      label="Sets"
+                      value={sets}
+                      step={1}
+                      min={1}
+                      max={20}
+                      ariaLabel="Skill sets"
+                      widthClass="w-[100px] sm:w-[96px]"
+                      onChange={setSets}
+                    />
+                    <NumberStepper
+                      label={skill.metric === 'sec' ? 'Sec' : 'Reps'}
+                      value={value}
+                      step={skill.metric === 'sec' ? 5 : 1}
+                      min={1}
+                      max={600}
+                      ariaLabel="Skill reps or seconds"
+                      widthClass="w-[112px] sm:w-[106px]"
+                      onChange={setValue}
+                    />
                     <button
                       type="button"
                       onClick={handleSave}
