@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, LogOut, Calendar, Dumbbell, CheckCircle2, Download, Check } from 'lucide-react';
+import { X, LogOut, Calendar, Dumbbell, CheckCircle2, Download, Check, MessageSquare, Inbox } from 'lucide-react';
 import { DAYS_META, formatReadableDate, type WeightUnit, type WorkoutLog } from '@/data/defaultSplit';
 import { convertWeight } from '@/lib/coach';
 import { getSupabase } from '@/lib/supabase';
@@ -13,11 +13,24 @@ import NumberStepper from '@/components/NumberStepper';
 interface ProfileDialogProps {
   open: boolean;
   tracker: TrackerController;
+  isAdmin?: boolean;
+  openFeedbackCount?: number;
   onClose: () => void;
   onOpenTracker: () => void;
+  onOpenFeedback?: () => void;
+  onOpenAdminFeedback?: () => void;
 }
 
-export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }: ProfileDialogProps) {
+export default function ProfileDialog({
+  open,
+  tracker,
+  isAdmin = false,
+  openFeedbackCount = 0,
+  onClose,
+  onOpenTracker,
+  onOpenFeedback,
+  onOpenAdminFeedback,
+}: ProfileDialogProps) {
   const { userEmail, logs, plan, unit, defaultSets, bodyWeightKg, syncing, savePlan, handleSignedOut } = tracker;
   const { canInstall, isInstalled, isIos, promptInstall } = usePwaInstall();
   const [busy, setBusy] = useState(false);
@@ -297,6 +310,47 @@ export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }:
                   <p className="text-[11px] text-[var(--text-secondary)] leading-relaxed">
                     To install on iPhone, tap Share and then Add to Home Screen.
                   </p>
+                )}
+              </div>
+            )}
+
+            {/* Feedback & Admin Inbox */}
+            {(onOpenFeedback || (isAdmin && onOpenAdminFeedback)) && (
+              <div className="space-y-2">
+                {onOpenFeedback && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenFeedback();
+                    }}
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-xs font-medium text-[var(--text)] flex items-center justify-between hover:border-[var(--border-strong)] transition"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <MessageSquare className="w-4 h-4 text-[var(--accent-text)]" />
+                      <span>Send feedback</span>
+                    </span>
+                    <span className="text-[11px] text-[var(--text-muted)]">Idea or issue</span>
+                  </button>
+                )}
+
+                {isAdmin && onOpenAdminFeedback && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAdminFeedback();
+                    }}
+                    className="w-full h-10 px-3 rounded-xl border border-[var(--border-glow)] bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-text)] flex items-center justify-between hover:opacity-90 transition"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      <Inbox className="w-4 h-4" />
+                      <span>Feedback Inbox</span>
+                    </span>
+                    <span className="px-2 py-0.5 rounded-full bg-[var(--accent)] text-white text-[10.5px] font-mono-ui leading-none">
+                      {openFeedbackCount} open
+                    </span>
+                  </button>
                 )}
               </div>
             )}

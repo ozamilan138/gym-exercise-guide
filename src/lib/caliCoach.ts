@@ -11,6 +11,7 @@ export interface CaliLog {
 export interface CaliState {
   activeSkillId: string;
   logs: CaliLog[];
+  completedIds: string[];
 }
 
 export interface CaliEvaluation {
@@ -39,10 +40,18 @@ export function loadCaliState(): CaliState {
         ? (parsed.activeSkillId as string)
         : CALI_SKILLS[0].id;
       const logs = Array.isArray(parsed.logs) ? parsed.logs : [];
-      return { activeSkillId: validActive, logs };
+      const completedIds = Array.isArray(parsed.completedIds)
+        ? parsed.completedIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      return { activeSkillId: validActive, logs, completedIds };
     }
   } catch {}
-  return { activeSkillId: CALI_SKILLS[0].id, logs: [] };
+  return { activeSkillId: CALI_SKILLS[0].id, logs: [], completedIds: [] };
+}
+
+export function isSkillCompleted(skill: CaliSkill, state: CaliState): boolean {
+  if (state.completedIds.includes(skill.id)) return true;
+  return evaluateSkill(skill, state.logs).status === 'ready';
 }
 
 export function saveCaliState(state: CaliState) {

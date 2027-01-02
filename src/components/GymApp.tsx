@@ -5,7 +5,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
 import { motion } from 'motion/react';
-import { Sun, Moon, ArrowDown, ChevronDown, User } from 'lucide-react';
+import { Sun, Moon, ArrowDown, ChevronDown, User, MessageSquare } from 'lucide-react';
 import { BASE_PATH, EXERCISES, GROUPS, WARMUPS, type ExerciseItem } from '@/data/exercises';
 import { ALL_TRACKABLE_EXERCISES, getTodayISO } from '@/data/defaultSplit';
 import { prefetchClip } from '@/lib/thumbnails';
@@ -18,7 +18,10 @@ import { CALI_SKILLS, caliSkillToExerciseItem } from '@/data/calisthenics';
 import { loadCaliState, saveCaliState, type CaliState } from '@/lib/caliCoach';
 import AuthDialog from '@/components/AuthDialog';
 import ProfileDialog from '@/components/ProfileDialog';
+import FeedbackDialog from '@/components/FeedbackDialog';
+import AdminFeedbackDialog from '@/components/AdminFeedbackDialog';
 import MobileBottomNav from '@/components/MobileBottomNav';
+import { checkIsAdmin, fetchAllFeedback } from '@/lib/feedbackStore';
 import { useTracker } from '@/hooks/useTracker';
 import DecryptedText from '@/components/portfolio/DecryptedText';
 import Magnetic from '@/components/portfolio/Magnetic';
@@ -45,14 +48,43 @@ export default function GymApp() {
   const [hiddenWarmups, setHiddenWarmups] = useState<Record<string, boolean>>({});
   const [modalItem, setModalItem] = useState<ExerciseItem | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [adminFeedbackOpen, setAdminFeedbackOpen] = useState(false);
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [openFeedbackCount, setOpenFeedbackCount] = useState(0);
   const [scrolled, setScrolled] = useState(false);
   const [trackerInitMode, setTrackerInitMode] = useState<'gym' | 'calisthenics'>('gym');
   const [caliState, setCaliState] = useState<CaliState>(() => ({
     activeSkillId: CALI_SKILLS[0].id,
     logs: [],
+    completedIds: [],
   }));
   const tracker = useTracker();
   const heroGlowRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (!tracker.userId) {
+      setIsAdmin(false);
+      setOpenFeedbackCount(0);
+      return;
+    }
+    checkIsAdmin(tracker.userId).then(async (ok) => {
+      if (!alive) return;
+      setIsAdmin(ok);
+      if (ok) {
+        const res = await fetchAllFeedback();
+        if (alive && !res.error) {
+          setOpenFeedbackCount(res.items.filter((i) => i.status === 'open').length);
+        }
+      } else {
+        setOpenFeedbackCount(0);
+      }
+    });
+    return () => {
+      alive = false;
+    };
+  }, [tracker.userId]);
 
   useEffect(() => {
     setCaliState(loadCaliState());
@@ -88,6 +120,18 @@ export default function GymApp() {
   const handleDeleteCaliLog = useCallback((logId: string) => {
     setCaliState((prev) => {
       const next = { ...prev, logs: prev.logs.filter((l) => l.id !== logId) };
+      saveCaliState(next);
+      return next;
+    });
+  }, []);
+
+  const handleToggleCaliComplete = useCallback((skillId: string) => {
+    setCaliState((prev) => {
+      const exists = prev.completedIds.includes(skillId);
+      const completedIds = exists
+        ? prev.completedIds.filter((id) => id !== skillId)
+        : [...prev.completedIds, skillId];
+      const next = { ...prev, completedIds };
       saveCaliState(next);
       return next;
     });
@@ -363,6 +407,17 @@ export default function GymApp() {
 
               <button
                 type="button"
+                onClick={() => setFeedbackOpen(true)}
+                aria-label="Send feedback"
+                title="Send feedback"
+                className="w-10 h-10 md:w-auto md:h-9 md:px-3 rounded-full inline-flex items-center justify-center gap-1.5 border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-[var(--accent)] transition shrink-0"
+              >
+                <MessageSquare className="w-4 h-4 shrink-0" />
+                <span className="hidden md:inline text-xs font-medium">Feedback</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={toggleTheme}
                 aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
                 className="w-10 h-10 md:w-9 md:h-9 rounded-full grid place-items-center border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text-secondary)] hover:text-[var(--text)] transition shrink-0"
@@ -449,6 +504,7 @@ export default function GymApp() {
             theme={theme}
             onSetFocus={handleSetCaliFocus}
             onSaveLog={handleSaveCaliLog}
+            onToggleComplete={handleToggleCaliComplete}
             onGoToTracker={() => {
               setTrackerInitMode('calisthenics');
               setView('tracker');
@@ -631,16 +687,36 @@ export default function GymApp() {
         </>
         )}
 
-        <footer className="max-w-[1160px] mx-auto px-4 pb-24 md:pb-10 text-center text-xs text-[var(--text-muted)]">
-          3D models by{' '}
-          <a href="https://github.com/cihataykas/talktofit-3d-exercises" target="_blank" rel="noreferrer" className="underline hover:text-[var(--text)]">
-            TalktoFit
-          </a>{' '}
-          and{' '}
-          <a href="https://github.com/devteamdrew/gym3d" target="_blank" rel="noreferrer" className="underline hover:text-[var(--text)]">
-            gym3d
-          </a>{' '}
-          (MIT).
+        <footer className="max-w-[1160px] mx-auto px-4 pb-24 md:pb-10 flex flex-col items-center gap-3 text-center text-xs text-[var(--text-muted)]">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setFeedbackOpen(true)}
+              className="h-8 px-3.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text)] hover:border-[var(--accent)] transition"
+            >
+              Send feedback
+            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setAdminFeedbackOpen(true)}
+                className="h-8 px-3.5 rounded-full border border-[var(--border-glow)] bg-[var(--accent-soft)] text-xs font-semibold text-[var(--accent-text)] transition hover:opacity-90"
+              >
+                Feedback Inbox ({openFeedbackCount})
+              </button>
+            )}
+          </div>
+          <div>
+            3D models by{' '}
+            <a href="https://github.com/cihataykas/talktofit-3d-exercises" target="_blank" rel="noreferrer" className="underline hover:text-[var(--text)]">
+              TalktoFit
+            </a>{' '}
+            and{' '}
+            <a href="https://github.com/devteamdrew/gym3d" target="_blank" rel="noreferrer" className="underline hover:text-[var(--text)]">
+              gym3d
+            </a>{' '}
+            (MIT).
+          </div>
         </footer>
       </div>
 
@@ -707,11 +783,29 @@ export default function GymApp() {
       <ProfileDialog
         open={profileOpen}
         tracker={tracker}
+        isAdmin={isAdmin}
+        openFeedbackCount={openFeedbackCount}
         onClose={() => setProfileOpen(false)}
         onOpenTracker={() => {
           setView('tracker');
           window.scrollTo({ top: 0 });
         }}
+        onOpenFeedback={() => setFeedbackOpen(true)}
+        onOpenAdminFeedback={() => setAdminFeedbackOpen(true)}
+      />
+
+      <FeedbackDialog
+        open={feedbackOpen}
+        userId={tracker.userId}
+        userEmail={tracker.userEmail}
+        pageView={view}
+        onClose={() => setFeedbackOpen(false)}
+      />
+
+      <AdminFeedbackDialog
+        open={adminFeedbackOpen}
+        onClose={() => setAdminFeedbackOpen(false)}
+        onOpenCountChange={setOpenFeedbackCount}
       />
     </div>
   );

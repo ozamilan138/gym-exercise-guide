@@ -13,6 +13,7 @@ import { getThumbnailUrl, prefetchClip } from '@/lib/thumbnails';
 import {
   evaluateSkill,
   formatCaliValue,
+  isSkillCompleted,
   type CaliLog,
   type CaliState,
 } from '@/lib/caliCoach';
@@ -24,6 +25,7 @@ interface CalisthenicsViewProps {
   theme: 'dark' | 'light';
   onSetFocus: (skillId: string) => void;
   onSaveLog: (skillId: string, date: string, sets: number, value: number) => void;
+  onToggleComplete: (skillId: string) => void;
   onGoToTracker: () => void;
 }
 
@@ -32,6 +34,7 @@ export default function CalisthenicsView({
   theme,
   onSetFocus,
   onSaveLog,
+  onToggleComplete,
   onGoToTracker,
 }: CalisthenicsViewProps) {
   const [tierFilter, setTierFilter] = useState<'all' | CaliTier>('all');
@@ -42,9 +45,7 @@ export default function CalisthenicsView({
   const activeEval = evaluateSkill(activeSkill, caliState.logs);
   const activeTier = getTierMeta(activeSkill.tier);
 
-  const masteredCount = CALI_SKILLS.filter(
-    (s) => evaluateSkill(s, caliState.logs).status === 'ready'
-  ).length;
+  const masteredCount = CALI_SKILLS.filter((s) => isSkillCompleted(s, caliState)).length;
 
   const visibleTiers =
     tierFilter === 'all'
@@ -219,100 +220,125 @@ export default function CalisthenicsView({
                 {skills.map((skill) => {
                   const ev = evaluateSkill(skill, caliState.logs);
                   const isFocus = skill.id === caliState.activeSkillId;
-                  const isMastered = ev.status === 'ready';
+                  const isManualDone = caliState.completedIds.includes(skill.id);
+                  const isMastered = isManualDone || ev.status === 'ready';
 
                   return (
-                    <button
+                    <div
                       key={skill.id}
-                      type="button"
-                      onMouseEnter={() => skill.clipId && prefetchClip(skill.clipId, 'male')}
-                      onClick={() => handleTileClick(skill)}
-                      className={`group flex flex-col text-left rounded-2xl border overflow-hidden transition duration-200 hover:-translate-y-1 hover:shadow-xl bg-[var(--surface)] ${
+                      className={`group relative flex flex-col rounded-2xl border overflow-hidden transition duration-200 hover:-translate-y-1 hover:shadow-xl bg-[var(--surface)] ${
                         isMastered
-                          ? 'border-[var(--good)]/50'
+                          ? 'border-[var(--good)]/70 shadow-[0_0_0_1px_rgba(15,209,122,0.22)]'
                           : isFocus
                             ? 'border-[var(--border-glow)] shadow-[0_0_0_1px_rgba(255,77,61,0.2)]'
                             : 'border-[var(--border)] hover:border-[var(--border-strong)]'
                       }`}
                     >
-                      {/* Direct visual tile (3D thumb, matching 3D render, or crisp silhouette) */}
-                      <div className="relative aspect-[4/3] w-full stage-surface border-b border-[var(--border)] overflow-hidden">
-                        {skill.clipId ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={getThumbnailUrl(skill.clipId, 'male')}
-                            alt={skill.name}
-                            width={480}
-                            height={360}
-                            decoding="async"
-                            className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.05]"
-                          />
-                        ) : skill.renderUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={skill.renderUrl}
-                            alt={skill.name}
-                            width={640}
-                            height={480}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
-                          />
-                        ) : skill.poseKey ? (
-                          <CalisthenicsSilhouette
-                            pose={skill.poseKey}
-                            className="w-full h-full p-2.5 transition-transform duration-300 group-hover:scale-[1.04]"
-                          />
-                        ) : null}
+                      <button
+                        type="button"
+                        onClick={() => onToggleComplete(skill.id)}
+                        aria-label={isMastered ? `Unmark ${skill.name} as done` : `Mark ${skill.name} as done`}
+                        title={isMastered ? 'Completed (click to undo)' : 'Mark as completed'}
+                        className={`absolute top-2 right-2 z-20 w-7 h-7 rounded-full grid place-items-center transition border ${
+                          isMastered
+                            ? 'bg-[var(--good)] text-neutral-950 border-[var(--good)] shadow-md'
+                            : 'bg-black/60 backdrop-blur-md border-white/15 text-neutral-300 hover:border-[var(--good)] hover:text-[var(--good)]'
+                        }`}
+                      >
+                        <Check className="w-3.5 h-3.5 stroke-[2.5]" />
+                      </button>
 
-                        {/* Top corner status chips */}
-                        <span
-                          className={`absolute top-2 left-2 px-1.5 py-0.5 rounded-md font-display text-[10px] font-bold ${tier.badgeBg} ${tier.badgeText}`}
+                      <button
+                        type="button"
+                        onMouseEnter={() => skill.clipId && prefetchClip(skill.clipId, 'male')}
+                        onClick={() => handleTileClick(skill)}
+                        className="flex flex-col text-left flex-1 w-full"
+                      >
+                        {/* Direct visual tile (3D thumb, matching 3D render, or crisp silhouette) */}
+                        <div className="relative aspect-[4/3] w-full stage-surface border-b border-[var(--border)] overflow-hidden">
+                          {skill.clipId ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={getThumbnailUrl(skill.clipId, 'male')}
+                              alt={skill.name}
+                              width={480}
+                              height={360}
+                              decoding="async"
+                              className="w-full h-full object-contain p-2 transition-transform duration-300 group-hover:scale-[1.05]"
+                            />
+                          ) : skill.renderUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={skill.renderUrl}
+                              alt={skill.name}
+                              width={640}
+                              height={480}
+                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.05]"
+                            />
+                          ) : skill.poseKey ? (
+                            <CalisthenicsSilhouette
+                              pose={skill.poseKey}
+                              className="w-full h-full p-2.5 transition-transform duration-300 group-hover:scale-[1.04]"
+                            />
+                          ) : null}
+
+                          {/* Top corner tier badge */}
+                          <span
+                            className={`absolute top-2 left-2 px-1.5 py-0.5 rounded-md font-display text-[10px] font-bold ${tier.badgeBg} ${tier.badgeText}`}
+                          >
+                            {tier.tier}
+                          </span>
+
+                          {skill.clipId && !isMastered && (
+                            <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/65 backdrop-blur-md border border-white/10 font-mono-ui text-[9.5px] font-semibold text-neutral-200">
+                              3D
+                            </span>
+                          )}
+                        </div>
+
+                        {/* Clean Guide-style tile footer */}
+                        <div
+                          className={`p-3 sm:p-3.5 flex flex-col gap-1 flex-1 justify-between ${
+                            isMastered ? 'bg-[var(--good-soft)]' : ''
+                          }`}
                         >
-                          {tier.tier}
-                        </span>
+                          <div>
+                            <h3 className="font-display text-sm sm:text-[15px] font-semibold tracking-tight leading-snug text-[var(--text)]">
+                              {skill.name}
+                            </h3>
+                            <div className="mt-1 font-mono-ui text-[10.5px] text-[var(--text-muted)]">
+                              {skill.standardLabel}
+                            </div>
+                          </div>
 
-                        {isMastered ? (
-                          <span className="absolute top-2 right-2 w-6 h-6 rounded-full bg-[var(--good)] text-neutral-950 grid place-items-center">
-                            <Check className="w-3.5 h-3.5" />
-                          </span>
-                        ) : skill.clipId ? (
-                          <span className="absolute top-2 right-2 px-1.5 py-0.5 rounded-md bg-black/65 backdrop-blur-md border border-white/10 font-mono-ui text-[9.5px] font-semibold text-neutral-200">
-                            3D
-                          </span>
-                        ) : null}
-                      </div>
-
-                      {/* Clean Guide-style tile footer */}
-                      <div className="p-3 sm:p-3.5 flex flex-col gap-1 flex-1 justify-between">
-                        <div>
-                          <h3 className="font-display text-sm sm:text-[15px] font-semibold tracking-tight leading-snug text-[var(--text)]">
-                            {skill.name}
-                          </h3>
-                          <div className="mt-1 font-mono-ui text-[10.5px] text-[var(--text-muted)]">
-                            {skill.standardLabel}
+                          <div
+                            className={`mt-2 pt-2 border-t flex items-center justify-between text-[10.5px] font-mono-ui ${
+                              isMastered ? 'border-[var(--good)]/25' : 'border-[var(--border)]'
+                            }`}
+                          >
+                            {isMastered ? (
+                              <span className="text-[var(--good)] inline-flex items-center gap-1 font-semibold">
+                                <Trophy className="w-3 h-3" />
+                                {ev.status === 'ready' ? 'Mastered' : 'Done'}
+                              </span>
+                            ) : isFocus ? (
+                              <span className="text-[var(--accent-text)] font-semibold">
+                                Focus · {ev.distinctDays}/{skill.minDays}d
+                              </span>
+                            ) : ev.distinctDays > 0 ? (
+                              <span className="text-[var(--text-secondary)]">
+                                Best {formatCaliValue(ev.bestValue, skill.metric)}
+                              </span>
+                            ) : (
+                              <span className="text-[var(--text-muted)]">Tap to log</span>
+                            )}
+                            <span className={isMastered ? 'text-[var(--good)] font-semibold' : 'text-[var(--text-muted)]'}>
+                              {isMastered ? '100%' : `${ev.progressPct}%`}
+                            </span>
                           </div>
                         </div>
-
-                        <div className="mt-2 pt-2 border-t border-[var(--border)] flex items-center justify-between text-[10.5px] font-mono-ui">
-                          {isMastered ? (
-                            <span className="text-[var(--good)] inline-flex items-center gap-1 font-semibold">
-                              <Trophy className="w-3 h-3" />
-                              Mastered
-                            </span>
-                          ) : isFocus ? (
-                            <span className="text-[var(--accent-text)] font-semibold">
-                              Focus · {ev.distinctDays}/{skill.minDays}d
-                            </span>
-                          ) : ev.distinctDays > 0 ? (
-                            <span className="text-[var(--text-secondary)]">
-                              Best {formatCaliValue(ev.bestValue, skill.metric)}
-                            </span>
-                          ) : (
-                            <span className="text-[var(--text-muted)]">Tap to log</span>
-                          )}
-                          <span className="text-[var(--text-muted)]">{ev.progressPct}%</span>
-                        </div>
-                      </div>
-                    </button>
+                      </button>
+                    </div>
                   );
                 })}
               </div>
@@ -326,8 +352,10 @@ export default function CalisthenicsView({
         logs={caliState.logs}
         theme={theme}
         isActiveFocus={selectedSkill?.id === caliState.activeSkillId}
+        isCompleted={Boolean(selectedSkill && caliState.completedIds.includes(selectedSkill.id))}
         onSetFocus={onSetFocus}
         onSaveLog={onSaveLog}
+        onToggleComplete={onToggleComplete}
         onLevelUp={(nextId) => onSetFocus(nextId)}
         onClose={() => setSelectedSkill(null)}
       />

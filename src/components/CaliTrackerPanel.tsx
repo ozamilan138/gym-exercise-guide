@@ -230,15 +230,18 @@ export default function CaliTrackerPanel({
             CALI_SKILLS.filter((s) => s.tier === t.tier).map((skill) => {
               const sEval = evaluateSkill(skill, caliState.logs);
               const isActive = skill.id === activeSkill.id;
+              const isDone = caliState.completedIds.includes(skill.id) || sEval.status === 'ready';
               return (
                 <button
                   key={skill.id}
                   type="button"
                   onClick={() => onSetFocus(skill.id)}
                   className={`p-2.5 rounded-xl border text-left flex items-center gap-2.5 transition ${
-                    isActive
-                      ? 'border-[var(--border-glow)] bg-[var(--accent-soft)]'
-                      : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
+                    isDone
+                      ? 'border-[var(--good)]/60 bg-[var(--good-soft)]'
+                      : isActive
+                        ? 'border-[var(--border-glow)] bg-[var(--accent-soft)]'
+                        : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <span className={`w-6 h-6 rounded-md grid place-items-center font-display text-xs font-bold shrink-0 ${t.badgeBg} ${t.badgeText}`}>
@@ -246,11 +249,15 @@ export default function CaliTrackerPanel({
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold truncate text-[var(--text)]">{skill.name}</div>
-                    <div className="text-[10px] font-mono-ui text-[var(--text-muted)]">
-                      {sEval.status === 'ready' ? 'Mastered' : `${sEval.distinctDays}/${skill.minDays}d · ${sEval.progressPct}%`}
+                    <div className={`text-[10px] font-mono-ui ${isDone ? 'text-[var(--good)] font-semibold' : 'text-[var(--text-muted)]'}`}>
+                      {sEval.status === 'ready'
+                        ? 'Mastered'
+                        : isDone
+                          ? 'Done · 100%'
+                          : `${sEval.distinctDays}/${skill.minDays}d · ${sEval.progressPct}%`}
                     </div>
                   </div>
-                  {sEval.status === 'ready' && <Check className="w-3.5 h-3.5 text-[var(--good)] shrink-0" />}
+                  {isDone && <Check className="w-4 h-4 text-[var(--good)] shrink-0" />}
                 </button>
               );
             })

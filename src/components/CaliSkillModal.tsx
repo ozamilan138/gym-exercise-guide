@@ -18,8 +18,10 @@ interface CaliSkillModalProps {
   logs: CaliLog[];
   theme: 'dark' | 'light';
   isActiveFocus: boolean;
+  isCompleted?: boolean;
   onSetFocus: (skillId: string) => void;
   onSaveLog: (skillId: string, date: string, sets: number, value: number) => void;
+  onToggleComplete?: (skillId: string) => void;
   onLevelUp: (nextSkillId: string) => void;
   onClose: () => void;
 }
@@ -29,8 +31,10 @@ export default function CaliSkillModal({
   logs,
   theme,
   isActiveFocus,
+  isCompleted = false,
   onSetFocus,
   onSaveLog,
+  onToggleComplete,
   onLevelUp,
   onClose,
 }: CaliSkillModalProps) {
@@ -185,6 +189,20 @@ export default function CaliSkillModal({
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
+                  {onToggleComplete && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleComplete(skill.id)}
+                      className={`h-8 px-3 rounded-full border text-xs font-semibold inline-flex items-center gap-1 transition ${
+                        isCompleted || ev.status === 'ready'
+                          ? 'border-[var(--good)]/50 bg-[var(--good-soft)] text-[var(--good)]'
+                          : 'border-[var(--border-strong)] bg-[var(--surface-subtle)] text-[var(--text)] hover:border-[var(--good)]'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      <span>{isCompleted || ev.status === 'ready' ? 'Done' : 'Mark done'}</span>
+                    </button>
+                  )}
                   {!isActiveFocus && (
                     <button
                       type="button"
