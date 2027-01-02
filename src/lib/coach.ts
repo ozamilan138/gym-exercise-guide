@@ -1,6 +1,6 @@
 import type { WeightUnit, WorkoutLog } from '@/data/defaultSplit';
 import { getSupabase } from '@/lib/supabase';
-import { formatMinutes, getExerciseLogConfig } from '@/lib/exerciseLogConfig';
+import { decodeTreadmill, encodeTreadmill, formatMinutes, getExerciseLogConfig } from '@/lib/exerciseLogConfig';
 
 export interface CoachSuggestion {
   targetWeight: number;
@@ -61,7 +61,21 @@ export function getLocalCoachSuggestion(
   const prev = recentLogs[1];
   const cfg = getExerciseLogConfig(latest.exercise_key, exerciseName);
 
-  // Time-only exercises (e.g. Plank, cardio): suggest +0.5 min gradually
+  // Treadmill running session: suggest +1 min at the same speed & incline
+  if (cfg.mode === 'cardio_run') {
+    const t = decodeTreadmill(latest);
+    const nextMin = Math.min(180, Math.round((t.minutes + 1) * 10) / 10);
+    const encoded = encodeTreadmill(nextMin, t.speedKmh, t.inclinePct);
+    return {
+      targetWeight: encoded.weight,
+      targetSets: encoded.sets,
+      targetReps: encoded.reps,
+      tip: `Hold ${t.speedKmh} km/h (${t.inclinePct}%) and add 1 min.`,
+      source: 'coach',
+    };
+  }
+
+  // Time-only exercises (e.g. Plank, cardio): suggest gradual minute increase
   if (cfg.mode === 'time') {
     const curMin = latest.weight > 0 ? latest.weight : cfg.defaultTime;
     const nextMin = Math.round((curMin + 0.5) * 100) / 100;

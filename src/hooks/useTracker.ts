@@ -5,24 +5,31 @@ import {
   buildDefaultPlan,
   getDayKeyForDate,
   getTodayISO,
+  type DailySummarySnapshot,
   type DayKey,
   type WeekPlan,
   type WeightUnit,
   type WorkoutLog,
 } from '@/data/defaultSplit';
 import { getSupabase } from '@/lib/supabase';
+import { buildDailySummarySnapshot } from '@/lib/workoutMetrics';
 import {
   clearLocalState,
+  deleteDailySummaryFromSupabase,
   deleteLogFromSupabase,
   getLastLog,
   getLogForDate,
+  pushDailySummaryToSupabase,
   pushLogToSupabase,
   pushPlanToSupabase,
   removeLogInArray,
+  removeSummaryInArray,
   saveLocalLogs,
   saveLocalPlan,
+  saveLocalSummaries,
   syncDownFromSupabase,
   upsertLogInArray,
+  upsertSummaryInArray,
 } from '@/lib/trackerStore';
 
 const PENDING_LOG_KEY = 'eightgates-pending-log';
@@ -37,7 +44,9 @@ export interface TrackerController {
   plan: WeekPlan;
   unit: WeightUnit;
   defaultSets: number;
+  bodyWeightKg: number | null;
   logs: WorkoutLog[];
+  dailySummaries: DailySummarySnapshot[];
   syncing: boolean;
   saveError: string | null;
   authOpen: boolean;
@@ -48,7 +57,12 @@ export interface TrackerController {
   closeAuth: () => void;
   requireAuth: (reason: string, action?: PendingAction) => boolean;
   handleSignedOut: () => void;
-  savePlan: (nextPlan: WeekPlan, nextUnit: WeightUnit, nextDefaultSets?: number) => Promise<void>;
+  savePlan: (
+    nextPlan: WeekPlan,
+    nextUnit: WeightUnit,
+    nextDefaultSets?: number,
+    nextBodyWeightKg?: number | null
+  ) => Promise<void>;
   saveLog: (input: {
     logDate?: string;
     dayKey?: DayKey;
@@ -69,7 +83,9 @@ export function useTracker(): TrackerController {
   const [plan, setPlan] = useState<WeekPlan>(() => buildDefaultPlan());
   const [unit, setUnit] = useState<WeightUnit>('kg');
   const [defaultSets, setDefaultSets] = useState<number>(2);
+  const [bodyWeightKg, setBodyWeightKg] = useState<number | null>(null);
   const [logs, setLogs] = useState<WorkoutLog[]>([]);
+  const [dailySummaries, setDailySummaries] = useState<DailySummarySnapshot[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [authOpen, setAuthOpen] = useState(false);
@@ -84,7 +100,9 @@ export function useTracker(): TrackerController {
     setPlan(buildDefaultPlan());
     setUnit('kg');
     setDefaultSets(2);
+    setBodyWeightKg(null);
     setLogs([]);
+    setDailySummaries([]);
     setSaveError(null);
     clearLocalState();
   }, []);
@@ -110,13 +128,17 @@ export function useTracker(): TrackerController {
           plan: buildDefaultPlan(),
           unit: 'kg',
           defaultSets: 2,
+          bodyWeightKg: null,
           logs: [],
+          summaries: [],
         });
         if (!active) return;
         setPlan(synced.plan);
         setUnit(synced.unit);
         setDefaultSets(synced.defaultSets);
+        setBodyWeightKg(synced.bodyWeightKg);
         setLogs(synced.logs);
+        setDailySummaries(synced.summaries);
 
         const pending = pendingActionRef.current;
         pendingActionRef.current = null;
@@ -193,36 +215,107 @@ export function useTracker(): TrackerController {
     [userId]
   );
 
-  const commitLog = useCallback(async (uid: string, currentLogs: WorkoutLog[], entry: WorkoutLog) => {
-    setSyncing(true);
-    setSaveError(null);
-    const { error } = await pushLogToSupabase(uid, entry);
-    setSyncing(false);
-    if (error) {
-      setSaveError('Could not save this workout. Please try again.');
-      return false;
-    }
-    const nextLogs = upsertLogInArray(currentLogs, entry);
-    setLogs(nextLogs);
-    saveLocalLogs(nextLogs);
-    return true;
-  }, []);
+  const persistDailySnapshot = useCallback(
+    async (
+      uid: string,
+      logDate: string,
+      nextLogs: WorkoutLog[],
+      currentPlan: WeekPlan,
+      currentUnit: WeightUnit,
+      currentBodyWeightKg: number | null,
+      existingSummaries: DailySummarySnapshot[]
+    ) => {
+      const dateEntries = nextLogs.filter((l) => l.log_date === logDate);
+      if (dateEntries.length === 0) {
+        const nextSummaries = removeSummaryInArray(existingSummaries, logDate);
+        setDailySummaries(nextSummaries);
+        saveLocalSummaries(nextSummaries);
+        await deleteDailySummaryFromSupabase(uid, logDate);
+        return;
+      }
+
+      const dayKey = getDayKeyForDate(logDate);
+      const existing = existingSummaries.find((s) => s.log_date === logDate);
+      const snapBodyWeight =
+        logDate < getTodayISO() && existing?.body_weight_kg != null
+          ? existing.body_weight_kg
+          : currentBodyWeightKg;
+      const snapshot = buildDailySummarySnapshot(
+        logDate,
+        dayKey,
+        currentPlan[dayKey],
+        dateEntries,
+        currentUnit,
+        snapBodyWeight
+      );
+      const nextSummaries = upsertSummaryInArray(existingSummaries, snapshot);
+      setDailySummaries(nextSummaries);
+      saveLocalSummaries(nextSummaries);
+      await pushDailySummaryToSupabase(uid, snapshot);
+    },
+    []
+  );
+
+  const commitLog = useCallback(
+    async (uid: string, currentLogs: WorkoutLog[], entry: WorkoutLog) => {
+      setSyncing(true);
+      setSaveError(null);
+      const { error } = await pushLogToSupabase(uid, entry);
+      setSyncing(false);
+      if (error) {
+        setSaveError('Could not save this workout. Please try again.');
+        return false;
+      }
+      const nextLogs = upsertLogInArray(currentLogs, entry);
+      setLogs(nextLogs);
+      saveLocalLogs(nextLogs);
+      void persistDailySnapshot(
+        uid,
+        entry.log_date,
+        nextLogs,
+        plan,
+        unit,
+        bodyWeightKg,
+        dailySummaries
+      );
+      return true;
+    },
+    [bodyWeightKg, dailySummaries, persistDailySnapshot, plan, unit]
+  );
 
   const savePlan = useCallback(
-    async (nextPlan: WeekPlan, nextUnit: WeightUnit, nextDefaultSets?: number) => {
+    async (
+      nextPlan: WeekPlan,
+      nextUnit: WeightUnit,
+      nextDefaultSets?: number,
+      nextBodyWeightKg?: number | null
+    ) => {
       if (!requireAuth('Sign in with your email to save your workout plan.')) return;
       const setsToSave = Math.min(10, Math.max(1, Math.round(nextDefaultSets ?? defaultSets)));
+      const bwToSave = nextBodyWeightKg === undefined ? bodyWeightKg : nextBodyWeightKg;
+      const cleanBw =
+        bwToSave !== null && Number.isFinite(bwToSave) && bwToSave >= 20 && bwToSave <= 350
+          ? Math.round(bwToSave * 10) / 10
+          : null;
       setPlan(nextPlan);
       setUnit(nextUnit);
       setDefaultSets(setsToSave);
-      saveLocalPlan(nextPlan, nextUnit, setsToSave);
+      setBodyWeightKg(cleanBw);
+      saveLocalPlan(nextPlan, nextUnit, setsToSave, cleanBw);
       setSyncing(true);
       setSaveError(null);
-      const { error } = await pushPlanToSupabase(userId!, nextPlan, nextUnit, setsToSave);
+      const { error } = await pushPlanToSupabase(userId!, nextPlan, nextUnit, setsToSave, cleanBw);
       setSyncing(false);
-      if (error) setSaveError('Could not save your plan. Please try again.');
+      if (error) {
+        setSaveError('Could not save your plan. Please try again.');
+        return;
+      }
+      const todayISO = getTodayISO();
+      if (logs.some((l) => l.log_date === todayISO)) {
+        void persistDailySnapshot(userId!, todayISO, logs, nextPlan, nextUnit, cleanBw, dailySummaries);
+      }
     },
-    [defaultSets, requireAuth, userId]
+    [bodyWeightKg, dailySummaries, defaultSets, logs, persistDailySnapshot, requireAuth, userId]
   );
 
   const saveLog = useCallback(
@@ -282,8 +375,17 @@ export function useTracker(): TrackerController {
       const nextLogs = removeLogInArray(logs, logDate, exerciseKey);
       setLogs(nextLogs);
       saveLocalLogs(nextLogs);
+      void persistDailySnapshot(
+        userId!,
+        logDate,
+        nextLogs,
+        plan,
+        unit,
+        bodyWeightKg,
+        dailySummaries
+      );
     },
-    [logs, requireAuth, userId]
+    [bodyWeightKg, dailySummaries, logs, persistDailySnapshot, plan, requireAuth, unit, userId]
   );
 
   const getTodayLog = useCallback(
@@ -302,7 +404,9 @@ export function useTracker(): TrackerController {
     plan,
     unit,
     defaultSets,
+    bodyWeightKg,
     logs,
+    dailySummaries,
     syncing,
     saveError,
     authOpen,

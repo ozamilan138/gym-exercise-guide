@@ -8,12 +8,20 @@ import { ArrowUpRight, Check, Copy, Flame, Trophy, X } from 'lucide-react';
 import {
   formatReadableDate,
   getTodayISO,
+  type DailySummarySnapshot,
   type DayPlan,
   type WeightUnit,
   type WorkoutLog,
 } from '@/data/defaultSplit';
 import { convertWeight, formatWeight } from '@/lib/coach';
-import { getExerciseLogConfig } from '@/lib/exerciseLogConfig';
+import { formatMinutes, getExerciseLogConfig } from '@/lib/exerciseLogConfig';
+import {
+  estimateActiveCalories,
+  getBestEstimated1RM,
+  getTotalCardioMinutes,
+  getTotalHoldMinutes,
+  getWeeklySetsByMuscle,
+} from '@/lib/workoutMetrics';
 
 interface DailySummaryPopupProps {
   open: boolean;
@@ -22,6 +30,9 @@ interface DailySummaryPopupProps {
   dayPlan: DayPlan;
   logs: WorkoutLog[];
   unit: WeightUnit;
+  bodyWeightKg: number | null;
+  savedSummary?: DailySummarySnapshot | null;
+  onOpenProfile?: () => void;
   onClose: () => void;
 }
 
@@ -32,6 +43,9 @@ export default function DailySummaryPopup({
   dayPlan,
   logs,
   unit,
+  bodyWeightKg,
+  savedSummary = null,
+  onOpenProfile,
   onClose,
 }: DailySummaryPopupProps) {
   const [mounted, setMounted] = useState(false);
@@ -39,18 +53,22 @@ export default function DailySummaryPopup({
 
   const pctNumRef = useRef<HTMLSpanElement | null>(null);
   const volNumRef = useRef<HTMLDivElement | null>(null);
-  const bestNumRef = useRef<HTMLDivElement | null>(null);
+  const bestNumRef = useRef<HTMLSpanElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
+  const isToday = selectedDate === getTodayISO();
+  const usePastSnapshot = Boolean(savedSummary && !isToday);
+
   const summary = useMemo(() => {
     const todayLogs = logs.filter((l) => l.log_date === selectedDate);
-    const plannedCount = dayPlan.items.length;
-    const completedPlanned = dayPlan.items.filter((item) =>
-      todayLogs.some((l) => l.exercise_key === item.id)
-    ).length;
+    const plannedCount = usePastSnapshot ? savedSummary!.planned_count : dayPlan.items.length;
+    const completedPlanned = usePastSnapshot
+      ? savedSummary!.completed_count
+      : dayPlan.items.filter((item) => todayLogs.some((l) => l.exercise_key === item.id)).length;
+    const displayFocus = usePastSnapshot && savedSummary!.focus ? savedSummary!.focus : dayPlan.focus;
 
     let totalSets = 0;
     let totalReps = 0;
@@ -60,6 +78,7 @@ export default function DailySummaryPopup({
 
     for (const entry of todayLogs) {
       const cfg = getExerciseLogConfig(entry.exercise_key, entry.exercise_name);
+      if (cfg.mode === 'cardio_run') continue;
       totalSets += entry.sets;
       if (cfg.mode === 'time') continue;
 
@@ -128,10 +147,33 @@ export default function DailySummaryPopup({
       }
     }
 
+    const effectiveBodyWeight =
+      usePastSnapshot && savedSummary!.body_weight_kg !== null
+        ? savedSummary!.body_weight_kg
+        : bodyWeightKg;
+    const liveCal = estimateActiveCalories(todayLogs, effectiveBodyWeight);
+    const calorieEst =
+      usePastSnapshot &&
+      savedSummary!.est_kcal_low !== null &&
+      savedSummary!.est_kcal_high !== null
+        ? {
+            low: savedSummary!.est_kcal_low,
+            high: savedSummary!.est_kcal_high,
+            mid: Math.round((savedSummary!.est_kcal_low + savedSummary!.est_kcal_high) / 2),
+            activeMinutes: liveCal?.activeMinutes ?? 0,
+            sessionMinutes: liveCal?.sessionMinutes ?? 0,
+          }
+        : liveCal;
+    const best1RM = getBestEstimated1RM(todayLogs, unit);
+    const holdMinutes = getTotalHoldMinutes(todayLogs);
+    const cardioMinutes = getTotalCardioMinutes(todayLogs);
+    const weeklySets = getWeeklySetsByMuscle(logs, selectedDate);
+
     return {
       todayLogs,
       plannedCount,
       completedPlanned,
+      displayFocus,
       totalSets,
       totalReps,
       avgReps,
@@ -140,10 +182,16 @@ export default function DailySummaryPopup({
       prCount,
       streak,
       pct,
-      isDone: pct === 100 && todayLogs.length > 0,
+      isDone: pct === 100 && (todayLogs.length > 0 || completedPlanned > 0),
       muscles: Array.from(muscleMap.entries()).slice(0, 4),
+      calorieEst,
+      effectiveBodyWeight,
+      best1RM,
+      holdMinutes,
+      cardioMinutes,
+      weeklySets,
     };
-  }, [logs, dayPlan.items, selectedDate, unit]);
+  }, [logs, dayPlan.items, dayPlan.focus, selectedDate, unit, bodyWeightKg, savedSummary, usePastSnapshot]);
 
   useEffect(() => {
     if (!open) return;
@@ -189,10 +237,19 @@ export default function DailySummaryPopup({
 
   const handleCopy = async () => {
     const lines = [
-      `EightGates Summary: ${dayLabel} ${dayPlan.focus} (${selectedDate})`,
+      `EightGates Summary: ${dayLabel} ${summary.displayFocus} (${selectedDate})`,
       `Done: ${summary.completedPlanned}${summary.plannedCount > 0 ? ` / ${summary.plannedCount}` : ''} exercises (${summary.pct}%)`,
       `Sets: ${summary.totalSets} | Reps: ${summary.totalReps} | Volume: ${summary.totalVolume.toLocaleString()} ${unit}`,
     ];
+    if (summary.best1RM) {
+      lines.push(`Best Est. 1RM: ${formatWeight(summary.best1RM.value)} ${unit} (${summary.best1RM.exerciseName})`);
+    }
+    if (summary.holdMinutes > 0) {
+      lines.push(`Hold time: ${formatMinutes(summary.holdMinutes)}`);
+    }
+    if (summary.calorieEst) {
+      lines.push(`Est. active kcal: ~${summary.calorieEst.low}-${summary.calorieEst.high} kcal (est.)`);
+    }
     if (summary.prCount > 0) lines.push(`Personal bests: ${summary.prCount}`);
     for (const l of summary.todayLogs) {
       lines.push(`- ${l.exercise_name}: ${l.weight} ${l.unit}, ${l.sets} x ${l.reps}`);
@@ -210,8 +267,7 @@ export default function DailySummaryPopup({
   const stroke = 11;
   const r = (size - stroke) / 2;
   const circ = 2 * Math.PI * r;
-  const isToday = selectedDate === getTodayISO();
-  const topLabel = isToday ? dayLabel : formatReadableDate(selectedDate);
+  const topLabel = isToday ? dayLabel : `${formatReadableDate(selectedDate)}`;
   const doneSubtitle =
     summary.plannedCount > 0
       ? `${summary.completedPlanned} of ${summary.plannedCount} done`
@@ -243,7 +299,7 @@ export default function DailySummaryPopup({
             aria-modal="true"
             aria-labelledby="daily-summary-popup-title"
             data-testid="daily-summary-popup"
-            className="relative w-full max-w-[390px] rounded-[32px] border border-white/10 bg-[#0b0d12] p-6 overflow-hidden shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)]"
+            className="relative w-full max-w-[400px] max-h-[90dvh] overflow-y-auto rounded-[32px] border border-white/10 bg-[#0b0d12] p-6 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.85)]"
           >
             {/* Ambient glow behind ring */}
             <div
@@ -259,9 +315,16 @@ export default function DailySummaryPopup({
             <div className="relative z-10 flex flex-col items-center">
               {/* Top row: Day label + streak + close */}
               <div className="w-full flex items-center justify-between gap-2 mb-5">
-                <span className="text-[11px] font-mono-ui uppercase tracking-widest text-neutral-400">
-                  {topLabel}
-                </span>
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-mono-ui uppercase tracking-widest text-neutral-400 truncate">
+                    {topLabel}
+                  </span>
+                  {usePastSnapshot && (
+                    <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/10 text-[9.5px] font-mono-ui text-neutral-400 shrink-0">
+                      Saved
+                    </span>
+                  )}
+                </div>
 
                 <div className="flex items-center gap-2">
                   {summary.streak > 0 && (
@@ -337,7 +400,7 @@ export default function DailySummaryPopup({
                 id="daily-summary-popup-title"
                 className="font-display text-xl font-bold tracking-tight text-white text-center"
               >
-                {dayPlan.focus}
+                {summary.displayFocus}
               </h2>
 
               {summary.prCount > 0 && (
@@ -354,7 +417,7 @@ export default function DailySummaryPopup({
               )}
 
               {/* Borderless hairline stats */}
-              <div className="w-full grid grid-cols-3 divide-x divide-white/10 mt-6 py-3.5 border-y border-white/10 text-center">
+              <div className="w-full grid grid-cols-3 divide-x divide-white/10 mt-5 py-3.5 border-y border-white/10 text-center">
                 <div>
                   <div ref={volNumRef} className="font-display text-lg font-bold text-white tabular-nums">
                     0
@@ -365,21 +428,101 @@ export default function DailySummaryPopup({
                 </div>
                 <div>
                   <div className="font-display text-lg font-bold text-white tabular-nums">
-                    {summary.totalSets > 0 ? `${summary.totalSets}×${summary.avgReps}` : '0'}
+                    {summary.totalSets > 0 ? `${summary.totalSets}` : '0'}
                   </div>
                   <div className="text-[10px] font-mono-ui uppercase tracking-wider text-neutral-500 mt-0.5">
                     Sets
                   </div>
                 </div>
                 <div>
-                  <div ref={bestNumRef} className="font-display text-lg font-bold text-white tabular-nums">
-                    0
+                  <div className="font-display text-lg font-bold text-white tabular-nums">
+                    {summary.best1RM ? formatWeight(summary.best1RM.value) : <span ref={bestNumRef}>0</span>}
                   </div>
                   <div className="text-[10px] font-mono-ui uppercase tracking-wider text-neutral-500 mt-0.5">
-                    Best {unit}
+                    Est. 1RM
                   </div>
                 </div>
               </div>
+
+              {/* Estimated active calories + hold time strip */}
+              <div className="w-full mt-3.5 px-3.5 py-2.5 rounded-2xl bg-white/[0.04] border border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  {summary.calorieEst ? (
+                    <span className="text-neutral-200 font-mono-ui tabular-nums">
+                      <strong>~{summary.calorieEst.low}–{summary.calorieEst.high}</strong>{' '}
+                      <span className="text-neutral-400">kcal est.</span>
+                    </span>
+                  ) : summary.effectiveBodyWeight === null ? (
+                    <span className="text-neutral-400">Add body weight for est. kcal</span>
+                  ) : (
+                    <span className="text-neutral-400">Log sets to see est. kcal</span>
+                  )}
+                </div>
+
+                {summary.cardioMinutes > 0 ? (
+                  <span className="text-[11px] font-mono-ui text-amber-300 shrink-0">
+                    Cardio: {formatMinutes(summary.cardioMinutes)}
+                  </span>
+                ) : summary.holdMinutes > 0 ? (
+                  <span className="text-[11px] font-mono-ui text-emerald-300 shrink-0">
+                    Hold: {formatMinutes(summary.holdMinutes)}
+                  </span>
+                ) : summary.effectiveBodyWeight === null && onOpenProfile ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenProfile();
+                    }}
+                    className="text-[11px] font-semibold text-amber-300 hover:underline shrink-0"
+                  >
+                    Set weight
+                  </button>
+                ) : summary.calorieEst ? (
+                  <span className="text-[10.5px] font-mono-ui text-neutral-500 shrink-0">
+                    ~{summary.calorieEst.sessionMinutes} min
+                  </span>
+                ) : null}
+              </div>
+
+              {/* Hidden ref fallback when best1RM is shown so GSAP never throws */}
+              {summary.best1RM && <span ref={bestNumRef} className="sr-only" aria-hidden="true" />}
+
+              {/* Rolling 7-day hard sets per muscle (10-20 target) */}
+              {summary.weeklySets.length > 0 && (
+                <div className="w-full mt-4 space-y-2">
+                  <div className="flex items-center justify-between text-[10px] font-mono-ui uppercase tracking-wider text-neutral-500">
+                    <span>Weekly sets (7 days)</span>
+                    <span>Target 10–20</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                    {summary.weeklySets.slice(0, 6).map((m) => {
+                      const pctBar = Math.min(100, Math.round((m.sets / m.targetMax) * 100));
+                      const inRange = m.sets >= m.targetMin;
+                      return (
+                        <div key={m.muscle} className="space-y-0.5">
+                          <div className="flex items-center justify-between text-[10.5px] font-mono-ui">
+                            <span className="text-neutral-300 truncate">{m.muscle}</span>
+                            <span className={inRange ? 'text-emerald-400 font-semibold' : 'text-neutral-400'}>
+                              {m.sets}
+                            </span>
+                          </div>
+                          <div className="h-1 rounded-full bg-white/[0.08] overflow-hidden">
+                            <div
+                              className="h-full rounded-full transition-all duration-500"
+                              style={{
+                                width: `${pctBar}%`,
+                                background: inRange ? '#0fd17a' : m.sets > 0 ? '#ff4d3d' : 'transparent',
+                              }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Muscle dot row */}
               {summary.muscles.length > 0 && (

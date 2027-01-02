@@ -45,10 +45,13 @@ import {
   type CoachSuggestion,
 } from '@/lib/coach';
 import {
+  decodeTreadmill,
+  encodeTreadmill,
   formatMinutes,
   formatWorkoutLog,
   getExerciseLogConfig,
 } from '@/lib/exerciseLogConfig';
+import { estimate1RM } from '@/lib/workoutMetrics';
 import type { TrackerController } from '@/hooks/useTracker';
 import WorkoutCalendar from '@/components/WorkoutCalendar';
 import DailySummaryPopup from '@/components/DailySummaryPopup';
@@ -89,6 +92,7 @@ export default function WorkoutTracker({
     unit,
     defaultSets,
     logs,
+    dailySummaries,
     syncing,
     saveError,
     openAuth,
@@ -145,6 +149,10 @@ export default function WorkoutTracker({
     const cfg = getExerciseLogConfig(item.id, item.name);
     const todayEntry = getTodayLog(item.id, selectedDate);
     if (todayEntry) {
+      if (cfg.mode === 'cardio_run') {
+        const t = decodeTreadmill(todayEntry);
+        return { weight: String(t.minutes), sets: String(t.inclinePct), reps: String(t.speedKmh) };
+      }
       return {
         weight:
           cfg.mode === 'time'
@@ -158,6 +166,10 @@ export default function WorkoutTracker({
     }
     const prev = getPriorLogs(item.id)[0] ?? null;
     if (prev) {
+      if (cfg.mode === 'cardio_run') {
+        const t = decodeTreadmill(prev);
+        return { weight: String(t.minutes), sets: String(t.inclinePct), reps: String(t.speedKmh) };
+      }
       return {
         weight:
           cfg.mode === 'time'
@@ -169,8 +181,12 @@ export default function WorkoutTracker({
         reps: cfg.mode === 'time' ? '1' : String(prev.reps),
       };
     }
+    if (cfg.mode === 'cardio_run') {
+      return { weight: String(cfg.defaultTime), sets: '0', reps: '7' };
+    }
     if (cfg.mode === 'time') {
-      return { weight: String(cfg.defaultTime), sets: String(defaultSets), reps: '1' };
+      const defSets = item.id === 'wu-cardio' ? 1 : defaultSets;
+      return { weight: String(cfg.defaultTime), sets: String(defSets), reps: '1' };
     }
     return { weight: '0', sets: String(defaultSets), reps: String(cfg.defaultReps) };
   };
@@ -184,6 +200,22 @@ export default function WorkoutTracker({
 
   const handleApplySuggestion = (item: PlannedExercise, suggestion: CoachSuggestion) => {
     const cfg = getExerciseLogConfig(item.id, item.name);
+    if (cfg.mode === 'cardio_run') {
+      const t = decodeTreadmill({
+        weight: suggestion.targetWeight,
+        sets: suggestion.targetSets,
+        reps: suggestion.targetReps,
+      });
+      setDrafts((prev) => ({
+        ...prev,
+        [item.id]: {
+          weight: String(t.minutes),
+          sets: String(t.inclinePct),
+          reps: String(t.speedKmh),
+        },
+      }));
+      return;
+    }
     setDrafts((prev) => ({
       ...prev,
       [item.id]: {
@@ -215,14 +247,28 @@ export default function WorkoutTracker({
   const handleSaveRow = async (item: PlannedExercise) => {
     const cfg = getExerciseLogConfig(item.id, item.name);
     const d = getDraft(item);
-    const weightVal =
-      cfg.mode === 'time'
-        ? Math.max(0.5, Number(d.weight || cfg.defaultTime))
-        : cfg.mode === 'bw_reps'
-          ? 0
-          : Math.max(0, Number(d.weight || 0));
-    const setsVal = Math.max(1, Number(d.sets || defaultSets));
-    const repsVal = cfg.mode === 'time' ? 1 : Math.max(1, Number(d.reps || cfg.defaultReps));
+    let weightVal: number;
+    let setsVal: number;
+    let repsVal: number;
+    if (cfg.mode === 'cardio_run') {
+      const enc = encodeTreadmill(
+        Number(d.weight || cfg.defaultTime),
+        Number(d.reps || 7),
+        Number(d.sets || 0)
+      );
+      weightVal = enc.weight;
+      setsVal = enc.sets;
+      repsVal = enc.reps;
+    } else {
+      weightVal =
+        cfg.mode === 'time'
+          ? Math.max(0.5, Number(d.weight || cfg.defaultTime))
+          : cfg.mode === 'bw_reps'
+            ? 0
+            : Math.max(0, Number(d.weight || 0));
+      setsVal = Math.max(1, Number(d.sets || defaultSets));
+      repsVal = cfg.mode === 'time' ? 1 : Math.max(1, Number(d.reps || cfg.defaultReps));
+    }
     const ok = await saveLog({
       logDate: selectedDate,
       dayKey: activeDay,
@@ -251,6 +297,12 @@ export default function WorkoutTracker({
     setSelectedDate(iso);
     setActiveDay(getDayKeyForDate(iso));
     setMobileCalOpen(false);
+    const hasPastData =
+      logs.some((l) => l.log_date === iso) ||
+      dailySummaries.some((s) => s.log_date === iso);
+    if (hasPastData) {
+      setPopupOpen(true);
+    }
   };
 
   const handleUnitToggle = (nextUnit: WeightUnit) => {
@@ -756,12 +808,23 @@ export default function WorkoutTracker({
                   getLocalCoachSuggestion(item.name, priorLogs, unit, defaultSets);
                 const isAskingAi = Boolean(aiLoading[item.id]);
                 const coachSummary = coachSuggestion
-                  ? cfg.mode === 'time'
-                    ? `${coachSuggestion.targetSets}×${formatMinutes(coachSuggestion.targetWeight)}`
-                    : cfg.mode === 'bw_reps'
-                      ? `${coachSuggestion.targetSets}×${coachSuggestion.targetReps} reps`
-                      : `${formatWeight(coachSuggestion.targetWeight)} ${unit} · ${coachSuggestion.targetSets}×${coachSuggestion.targetReps}`
+                  ? cfg.mode === 'cardio_run'
+                    ? `${formatMinutes(coachSuggestion.targetWeight)}`
+                    : cfg.mode === 'time'
+                      ? `${coachSuggestion.targetSets}×${formatMinutes(coachSuggestion.targetWeight)}`
+                      : cfg.mode === 'bw_reps'
+                        ? `${coachSuggestion.targetSets}×${coachSuggestion.targetReps} reps`
+                        : `${formatWeight(coachSuggestion.targetWeight)} ${unit} · ${coachSuggestion.targetSets}×${coachSuggestion.targetReps}`
                   : '';
+                const draftDistKm =
+                  cfg.mode === 'cardio_run'
+                    ? Math.round((Number(draft.reps || 0) * (Number(draft.weight || 0) / 60)) * 100) / 100
+                    : 0;
+                const refLog = savedToday ?? prevLog;
+                const est1RM =
+                  cfg.mode === 'weighted_reps' && refLog && refLog.weight > 0
+                    ? estimate1RM(refLog.weight, refLog.reps)
+                    : 0;
 
                 return (
                   <div
@@ -834,8 +897,21 @@ export default function WorkoutTracker({
                               </span>
                             ) : (
                               <span>
-                                Not logged yet · default {defaultSets} sets
-                                {cfg.mode === 'time' ? ` × ${formatMinutes(cfg.defaultTime)}` : ''}
+                                {cfg.mode === 'cardio_run'
+                                  ? `Est. distance: ${draftDistKm} km`
+                                  : `Not logged yet · default ${
+                                      item.id === 'wu-cardio' ? '1 set' : `${defaultSets} sets`
+                                    }${cfg.mode === 'time' ? ` × ${formatMinutes(cfg.defaultTime)}` : ''}`}
+                              </span>
+                            )}
+                            {cfg.mode === 'cardio_run' && (savedToday || prevLog) && draftDistKm > 0 && (
+                              <span className="ml-1.5 text-[var(--text-secondary)]">
+                                · {draftDistKm} km
+                              </span>
+                            )}
+                            {est1RM > 0 && (
+                              <span className="ml-1.5 text-[var(--text-secondary)]">
+                                · Est. 1RM {formatWeight(est1RM)} {refLog?.unit ?? unit}
                               </span>
                             )}
                           </div>
@@ -875,9 +951,46 @@ export default function WorkoutTracker({
                         <div className="flex flex-col sm:flex-row sm:items-end gap-2 shrink-0">
                           <div
                             className={`grid gap-2 sm:flex sm:items-end ${
-                              cfg.needsWeight ? 'grid-cols-3' : 'grid-cols-2'
+                              cfg.needsWeight || cfg.needsCardioRun ? 'grid-cols-3' : 'grid-cols-2'
                             }`}
                           >
+                            {cfg.needsCardioRun && (
+                              <>
+                                <NumberStepper
+                                  label="Min"
+                                  value={draft.weight}
+                                  step={1}
+                                  min={1}
+                                  max={180}
+                                  decimal
+                                  ariaLabel={`${item.name} minutes`}
+                                  widthClass="w-full sm:w-[96px]"
+                                  onChange={(val) => updateDraft(item.id, 'weight', val, draft)}
+                                />
+                                <NumberStepper
+                                  label="km/h"
+                                  value={draft.reps}
+                                  step={0.5}
+                                  min={1}
+                                  max={25}
+                                  decimal
+                                  ariaLabel={`${item.name} speed`}
+                                  widthClass="w-full sm:w-[98px]"
+                                  onChange={(val) => updateDraft(item.id, 'reps', val, draft)}
+                                />
+                                <NumberStepper
+                                  label="Incl %"
+                                  value={draft.sets}
+                                  step={0.5}
+                                  min={0}
+                                  max={20}
+                                  decimal
+                                  ariaLabel={`${item.name} incline`}
+                                  widthClass="w-full sm:w-[98px]"
+                                  onChange={(val) => updateDraft(item.id, 'sets', val, draft)}
+                                />
+                              </>
+                            )}
                             {cfg.needsWeight && (
                               <NumberStepper
                                 label={unit}
@@ -1128,6 +1241,12 @@ export default function WorkoutTracker({
           dayPlan={dayPlan}
           logs={logs}
           unit={unit}
+          bodyWeightKg={tracker.bodyWeightKg}
+          savedSummary={dailySummaries.find((s) => s.log_date === selectedDate) ?? null}
+          onOpenProfile={() => {
+            if (userId && onOpenProfile) onOpenProfile();
+            else openAuth('Sign in with your email to save your body weight.');
+          }}
           onClose={() => setPopupOpen(false)}
         />
       )}

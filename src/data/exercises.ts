@@ -21,7 +21,7 @@ export interface ExerciseVariant {
 export interface ExerciseItem {
   id: string;
   clipId: string;
-  group: 'triceps' | 'abs' | 'chest' | 'back' | 'biceps' | 'shoulders' | 'legs' | 'warmup';
+  group: 'triceps' | 'abs' | 'chest' | 'back' | 'biceps' | 'shoulders' | 'legs' | 'cardio' | 'warmup';
   area: string;
   name: string;
   cue: string;
@@ -32,7 +32,7 @@ export interface ExerciseItem {
 }
 
 export interface GroupInfo {
-  id: 'triceps' | 'abs' | 'chest' | 'back' | 'biceps' | 'shoulders' | 'legs';
+  id: 'triceps' | 'abs' | 'chest' | 'back' | 'biceps' | 'shoulders' | 'legs' | 'cardio';
   name: string;
   description: string;
   warmupIds: { id: string; dose: string }[];
@@ -116,6 +116,14 @@ export const GROUPS: GroupInfo[] = [
       { id: 'wu-cardio', dose: '3–5 min' },
       { id: 'wu-leg-swings', dose: '10 reps / side' },
       { id: 'wu-bw-squat', dose: '1–2 × 10–12 reps' },
+    ],
+  },
+  {
+    id: 'cardio',
+    name: 'Cardio',
+    description: 'Steady-state running and conditioning.',
+    warmupIds: [
+      { id: 'wu-leg-swings', dose: '10 reps / side' },
     ],
   },
 ];
@@ -511,6 +519,23 @@ export const EXERCISES: ExerciseItem[] = [
       'Place feet shoulder-width apart on the footplate.',
       'Press smoothly until legs are nearly straight.',
       'Return carefully until knees reach about 90 degrees.',
+    ],
+  },
+
+  /* ===== CARDIO ===== */
+  {
+    id: 'treadmill-run',
+    clipId: 'incline-treadmill-walk',
+    group: 'cardio',
+    area: 'Cardio / stamina',
+    name: 'Treadmill run',
+    cue: 'Keep a steady pace (e.g. 7 km/h) with relaxed shoulders and smooth breathing.',
+    tip: 'Walk 2 minutes before and after to warm up and cool down. Track your session in minutes.',
+    steps: [
+      'Start with an easy walk for 1–2 minutes.',
+      'Set your steady running speed (for example, 7 km/h).',
+      'Land softly under your hips with short, steady steps.',
+      'Slow down to a walk for 1–2 minutes before stopping.',
     ],
   },
 ];

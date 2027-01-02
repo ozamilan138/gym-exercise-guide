@@ -165,44 +165,49 @@ export default function GymApp() {
     if (reduced) return;
 
     const ctx = gsap.context(() => {
-      gsap.from('.hero-anim', {
-        y: 20,
-        opacity: 0,
-        duration: 0.68,
-        stagger: 0.08,
-        ease: 'power3.out',
-        clearProps: 'transform,opacity',
-      });
+      if (view === 'guide') {
+        const heroEls = document.querySelectorAll('.hero-anim');
+        if (heroEls.length > 0) {
+          gsap.from(heroEls, {
+            y: 20,
+            opacity: 0,
+            duration: 0.68,
+            stagger: 0.08,
+            ease: 'power3.out',
+            clearProps: 'transform,opacity',
+          });
+        }
 
-      if (heroGlowRef.current) {
-        gsap.fromTo(
-          heroGlowRef.current,
-          { opacity: 0.28, scale: 0.92 },
-          { opacity: 0.72, scale: 1.08, duration: 2.8, ease: 'sine.inOut', repeat: -1, yoyo: true }
-        );
+        if (heroGlowRef.current) {
+          gsap.fromTo(
+            heroGlowRef.current,
+            { opacity: 0.28, scale: 0.92 },
+            { opacity: 0.72, scale: 1.08, duration: 2.8, ease: 'sine.inOut', repeat: -1, yoyo: true }
+          );
+        }
+
+        document.querySelectorAll<HTMLElement>('.hero-ember-dot').forEach((dot, idx) => {
+          const cfg = HERO_SPARKLES[idx];
+          if (!cfg) return;
+          gsap.fromTo(
+            dot,
+            { y: 12, x: 0, opacity: 0, scale: 0.7 },
+            {
+              y: -380,
+              x: cfg.drift,
+              opacity: 0.92,
+              scale: 1.15,
+              duration: cfg.dur,
+              delay: cfg.delay,
+              ease: 'power1.out',
+              repeat: -1,
+              onRepeat: () => {
+                gsap.set(dot, { y: 12, x: 0, opacity: 0 });
+              },
+            }
+          );
+        });
       }
-
-      document.querySelectorAll<HTMLElement>('.hero-ember-dot').forEach((dot, idx) => {
-        const cfg = HERO_SPARKLES[idx];
-        if (!cfg) return;
-        gsap.fromTo(
-          dot,
-          { y: 12, x: 0, opacity: 0, scale: 0.7 },
-          {
-            y: -380,
-            x: cfg.drift,
-            opacity: 0.92,
-            scale: 1.15,
-            duration: cfg.dur,
-            delay: cfg.delay,
-            ease: 'power1.out',
-            repeat: -1,
-            onRepeat: () => {
-              gsap.set(dot, { y: 12, x: 0, opacity: 0 });
-            },
-          }
-        );
-      });
 
       if (progressRef.current) {
         gsap.to(progressRef.current, {
@@ -462,7 +467,9 @@ export default function GymApp() {
             <div
               ref={heroGlowRef}
               aria-hidden="true"
-              className="absolute top-[10%] w-[360px] sm:w-[460px] h-[360px] sm:h-[460px] rounded-full blur-[120px]"
+              className={`absolute top-[10%] w-[360px] sm:w-[460px] h-[360px] sm:h-[460px] rounded-full blur-[120px] transition-opacity duration-300 ${
+                theme === 'dark' ? 'block' : 'hidden'
+              }`}
               style={{
                 background:
                   'radial-gradient(circle, rgba(255,77,61,0.34) 0%, rgba(245,166,35,0.11) 45%, transparent 72%)',
@@ -492,7 +499,9 @@ export default function GymApp() {
                   alt="Eight glowing red-amber energy gates down the spine"
                   fetchPriority="high"
                   className={`w-full h-full object-cover object-[50%_12%] transition-opacity duration-300 ${
-                    theme === 'dark' ? 'mix-blend-lighten opacity-85' : 'mix-blend-multiply opacity-20'
+                    theme === 'dark'
+                      ? 'mix-blend-lighten opacity-85'
+                      : 'invert hue-rotate-180 contrast-110 opacity-[0.24] mix-blend-multiply'
                   }`}
                 />
               </div>

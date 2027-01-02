@@ -33,6 +33,25 @@ export interface WorkoutLog {
   updated_at?: string;
 }
 
+export interface DailySummarySnapshot {
+  log_date: string;
+  day_key: DayKey;
+  focus: string;
+  planned_count: number;
+  completed_count: number;
+  total_sets: number;
+  total_reps: number;
+  total_volume: number;
+  est_1rm: number;
+  est_1rm_name: string | null;
+  hold_minutes: number;
+  est_kcal_low: number | null;
+  est_kcal_high: number | null;
+  body_weight_kg: number | null;
+  unit: WeightUnit;
+  updated_at?: string;
+}
+
 export const DAYS_META: { key: DayKey; short: string; label: string }[] = [
   { key: 'mon', short: 'Mon', label: 'Monday' },
   { key: 'tue', short: 'Tue', label: 'Tuesday' },

@@ -1,12 +1,14 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { X, LogOut, Calendar, Dumbbell, CheckCircle2, Download } from 'lucide-react';
+import { X, LogOut, Calendar, Dumbbell, CheckCircle2, Download, Check } from 'lucide-react';
 import { DAYS_META, formatReadableDate, type WeightUnit, type WorkoutLog } from '@/data/defaultSplit';
+import { convertWeight } from '@/lib/coach';
 import { getSupabase } from '@/lib/supabase';
 import type { TrackerController } from '@/hooks/useTracker';
 import { usePwaInstall } from '@/components/PwaManager';
+import NumberStepper from '@/components/NumberStepper';
 
 interface ProfileDialogProps {
   open: boolean;
@@ -16,9 +18,37 @@ interface ProfileDialogProps {
 }
 
 export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }: ProfileDialogProps) {
-  const { userEmail, logs, plan, unit, defaultSets, syncing, savePlan, handleSignedOut } = tracker;
+  const { userEmail, logs, plan, unit, defaultSets, bodyWeightKg, syncing, savePlan, handleSignedOut } = tracker;
   const { canInstall, isInstalled, isIos, promptInstall } = usePwaInstall();
   const [busy, setBusy] = useState(false);
+  const [bwDraft, setBwDraft] = useState('');
+  const [bwSaved, setBwSaved] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (bodyWeightKg !== null) {
+      const displayVal = unit === 'lb' ? Math.round(convertWeight(bodyWeightKg, 'kg', 'lb') * 10) / 10 : bodyWeightKg;
+      setBwDraft(String(displayVal));
+    } else {
+      setBwDraft('');
+    }
+    setBwSaved(false);
+  }, [open, bodyWeightKg, unit]);
+
+  const handleSaveBodyWeight = async () => {
+    const num = Number(bwDraft);
+    if (!bwDraft.trim() || !Number.isFinite(num)) {
+      await savePlan(plan, unit, defaultSets, null);
+      setBwSaved(true);
+      window.setTimeout(() => setBwSaved(false), 1500);
+      return;
+    }
+    const kg = unit === 'lb' ? convertWeight(num, 'lb', 'kg') : num;
+    const clamped = Math.min(350, Math.max(20, Math.round(kg * 10) / 10));
+    await savePlan(plan, unit, defaultSets, clamped);
+    setBwSaved(true);
+    window.setTimeout(() => setBwSaved(false), 1500);
+  };
 
   const initial = (userEmail?.trim()[0] ?? 'U').toUpperCase();
 
@@ -166,6 +196,46 @@ export default function ProfileDialog({ open, tracker, onClose, onOpenTracker }:
                       {n}
                     </button>
                   ))}
+                </div>
+              </div>
+
+              <div className="px-3 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] space-y-2">
+                <div className="flex items-end justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-medium text-[var(--text-secondary)]">Body weight</div>
+                    <div className="text-[10.5px] text-[var(--text-muted)]">
+                      For estimated calories only.
+                    </div>
+                  </div>
+                  <div className="flex items-end gap-1.5">
+                    <NumberStepper
+                      label={unit}
+                      value={bwDraft}
+                      step={unit === 'lb' ? 1 : 0.5}
+                      min={20}
+                      max={unit === 'lb' ? 770 : 350}
+                      decimal
+                      placeholder={unit === 'lb' ? '160' : '70'}
+                      ariaLabel="Body weight"
+                      widthClass="w-[104px]"
+                      onChange={(val) => {
+                        setBwDraft(val);
+                        setBwSaved(false);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSaveBodyWeight}
+                      aria-label="Save body weight"
+                      className={`h-11 sm:h-9 px-3 rounded-xl text-xs font-semibold flex items-center gap-1 transition shrink-0 ${
+                        bwSaved
+                          ? 'bg-[var(--good-soft)] text-[var(--good)] border border-[var(--good)]/40'
+                          : 'bg-[var(--accent)] text-white hover:opacity-90'
+                      }`}
+                    >
+                      {bwSaved ? <Check className="w-3.5 h-3.5" /> : 'Save'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>

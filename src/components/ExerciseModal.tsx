@@ -10,6 +10,8 @@ import { getThumbnailUrl } from '@/lib/thumbnails';
 import { X, ChevronLeft, ChevronRight, AlertTriangle, CheckCircle2, RotateCcw, Check, Sparkles } from 'lucide-react';
 import { formatWeight, getLocalCoachSuggestion, getShortDate } from '@/lib/coach';
 import {
+  decodeTreadmill,
+  encodeTreadmill,
   formatMinutes,
   formatWorkoutLog,
   getExerciseLogConfig,
@@ -74,19 +76,33 @@ export default function ExerciseModal({
 
   const coachSummary =
     coachSuggestion && logCfg
-      ? logCfg.mode === 'time'
-        ? `${coachSuggestion.targetSets}×${formatMinutes(coachSuggestion.targetWeight)}`
-        : logCfg.mode === 'bw_reps'
-          ? `${coachSuggestion.targetSets}×${coachSuggestion.targetReps} reps`
-          : `${formatWeight(coachSuggestion.targetWeight)} ${unit} · ${coachSuggestion.targetSets}×${coachSuggestion.targetReps}`
+      ? logCfg.mode === 'cardio_run'
+        ? `${formatMinutes(coachSuggestion.targetWeight)}`
+        : logCfg.mode === 'time'
+          ? `${coachSuggestion.targetSets}×${formatMinutes(coachSuggestion.targetWeight)}`
+          : logCfg.mode === 'bw_reps'
+            ? `${coachSuggestion.targetSets}×${coachSuggestion.targetReps} reps`
+            : `${formatWeight(coachSuggestion.targetWeight)} ${unit} · ${coachSuggestion.targetSets}×${coachSuggestion.targetReps}`
       : '';
 
   useEffect(() => {
     const cfg = exercise ? getExerciseLogConfig(exercise.id, exercise.name) : null;
     const src = todayLog ?? lastLog;
-    if (cfg?.mode === 'time') {
+    if (cfg?.mode === 'cardio_run') {
+      if (src) {
+        const t = decodeTreadmill(src);
+        setLogWeight(String(t.minutes));
+        setLogSets(String(t.inclinePct));
+        setLogReps(String(t.speedKmh));
+      } else {
+        setLogWeight(String(cfg.defaultTime));
+        setLogSets('0');
+        setLogReps('7');
+      }
+    } else if (cfg?.mode === 'time') {
+      const defSets = exercise?.id === 'wu-cardio' ? 1 : defaultSets;
       setLogWeight(src && src.weight > 0 ? String(src.weight) : String(cfg.defaultTime));
-      setLogSets(src ? String(src.sets) : String(defaultSets));
+      setLogSets(src ? String(src.sets) : String(defSets));
       setLogReps('1');
     } else if (cfg?.mode === 'bw_reps') {
       setLogWeight('0');
@@ -102,14 +118,28 @@ export default function ExerciseModal({
 
   const handleSaveModalLog = async () => {
     if (!onSaveLog || !logCfg) return;
-    const weightVal =
-      logCfg.mode === 'time'
-        ? Math.max(0.5, Number(logWeight || logCfg.defaultTime))
-        : logCfg.mode === 'bw_reps'
-          ? 0
-          : Math.max(0, Number(logWeight || 0));
-    const setsVal = Math.max(1, Number(logSets || defaultSets));
-    const repsVal = logCfg.mode === 'time' ? 1 : Math.max(1, Number(logReps || logCfg.defaultReps));
+    let weightVal: number;
+    let setsVal: number;
+    let repsVal: number;
+    if (logCfg.mode === 'cardio_run') {
+      const enc = encodeTreadmill(
+        Number(logWeight || logCfg.defaultTime),
+        Number(logReps || 7),
+        Number(logSets || 0)
+      );
+      weightVal = enc.weight;
+      setsVal = enc.sets;
+      repsVal = enc.reps;
+    } else {
+      weightVal =
+        logCfg.mode === 'time'
+          ? Math.max(0.5, Number(logWeight || logCfg.defaultTime))
+          : logCfg.mode === 'bw_reps'
+            ? 0
+            : Math.max(0, Number(logWeight || 0));
+      setsVal = Math.max(1, Number(logSets || defaultSets));
+      repsVal = logCfg.mode === 'time' ? 1 : Math.max(1, Number(logReps || logCfg.defaultReps));
+    }
     const ok = await onSaveLog(weightVal, setsVal, repsVal);
     if (ok) setLogDirty(false);
   };
@@ -511,8 +541,14 @@ export default function ExerciseModal({
                               </span>
                             )}
                           </span>
+                        ) : logCfg.mode === 'cardio_run' ? (
+                          `Est. distance: ${
+                            Math.round((Number(logReps || 0) * (Number(logWeight || 0) / 60)) * 100) / 100
+                          } km · flat or incline`
                         ) : (
-                          `Save to your Tracker · default ${defaultSets} sets${
+                          `Save to your Tracker · default ${
+                            exercise?.id === 'wu-cardio' ? '1 set' : `${defaultSets} sets`
+                          }${
                             logCfg.mode === 'time' ? ` × ${formatMinutes(logCfg.defaultTime)}` : ''
                           }`
                         )}
@@ -522,9 +558,55 @@ export default function ExerciseModal({
                     <div className="flex flex-col sm:flex-row sm:items-end gap-2 shrink-0">
                       <div
                         className={`grid gap-2 sm:flex sm:items-end ${
-                          logCfg.needsWeight ? 'grid-cols-3' : 'grid-cols-2'
+                          logCfg.needsWeight || logCfg.needsCardioRun ? 'grid-cols-3' : 'grid-cols-2'
                         }`}
                       >
+                        {logCfg.needsCardioRun && (
+                          <>
+                            <NumberStepper
+                              label="Min"
+                              value={logWeight}
+                              step={1}
+                              min={1}
+                              max={180}
+                              decimal
+                              ariaLabel="Log minutes"
+                              widthClass="w-full sm:w-[96px]"
+                              onChange={(val) => {
+                                setLogWeight(val);
+                                setLogDirty(true);
+                              }}
+                            />
+                            <NumberStepper
+                              label="km/h"
+                              value={logReps}
+                              step={0.5}
+                              min={1}
+                              max={25}
+                              decimal
+                              ariaLabel="Log speed"
+                              widthClass="w-full sm:w-[98px]"
+                              onChange={(val) => {
+                                setLogReps(val);
+                                setLogDirty(true);
+                              }}
+                            />
+                            <NumberStepper
+                              label="Incl %"
+                              value={logSets}
+                              step={0.5}
+                              min={0}
+                              max={20}
+                              decimal
+                              ariaLabel="Log incline"
+                              widthClass="w-full sm:w-[98px]"
+                              onChange={(val) => {
+                                setLogSets(val);
+                                setLogDirty(true);
+                              }}
+                            />
+                          </>
+                        )}
                         {logCfg.needsWeight && (
                           <NumberStepper
                             label={unit}
@@ -619,13 +701,24 @@ export default function ExerciseModal({
                       <button
                         type="button"
                         onClick={() => {
-                          setLogWeight(
-                            logCfg.mode === 'bw_reps' ? '0' : String(coachSuggestion.targetWeight)
-                          );
-                          setLogSets(String(coachSuggestion.targetSets));
-                          setLogReps(
-                            logCfg.mode === 'time' ? '1' : String(coachSuggestion.targetReps)
-                          );
+                          if (logCfg.mode === 'cardio_run') {
+                            const t = decodeTreadmill({
+                              weight: coachSuggestion.targetWeight,
+                              sets: coachSuggestion.targetSets,
+                              reps: coachSuggestion.targetReps,
+                            });
+                            setLogWeight(String(t.minutes));
+                            setLogSets(String(t.inclinePct));
+                            setLogReps(String(t.speedKmh));
+                          } else {
+                            setLogWeight(
+                              logCfg.mode === 'bw_reps' ? '0' : String(coachSuggestion.targetWeight)
+                            );
+                            setLogSets(String(coachSuggestion.targetSets));
+                            setLogReps(
+                              logCfg.mode === 'time' ? '1' : String(coachSuggestion.targetReps)
+                            );
+                          }
                           setLogDirty(true);
                         }}
                         className="h-8 sm:h-7 px-2.5 rounded-lg border border-[var(--border-glow)] bg-[var(--accent-soft)] text-[var(--accent-text)] text-[11px] font-semibold"
